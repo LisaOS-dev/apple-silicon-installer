@@ -650,12 +650,16 @@ class InstallerMain:
         self.credentials_validated = True
         print()
 
+    def before_bless(self):
+        """Lisa looks at the volume again right before each try (lisa_contents)."""
+
     def bless(self):
         while True:
             self.get_admin_credentials()
             print()
             p_progress("Setting the new OS as the default boot volume...")
             try:
+                self.before_bless()
                 subprocess.run(["bless", "--setBoot",
                                 "--device", "/dev/" + self.ins.osi.sys_volume,
                                 "--user", self.admin_user, "--stdinpass"],
@@ -669,6 +673,7 @@ class InstallerMain:
                     p_warning("and that doesn't work due to a silly Apple bug.")
                     p_warning("Let's try a different way. Sorry, you'll have to type it in again.")
                     try:
+                        self.before_bless()
                         subprocess.run(["bless", "--setBoot",
                                         "--device", "/dev/" + self.ins.osi.sys_volume,
                                         "--user", self.admin_user], check=True)

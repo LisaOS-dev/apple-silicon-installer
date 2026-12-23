@@ -192,28 +192,28 @@ class RealMac:
         how = ("apfs", part["label"]) if kind is None else (kind, "%noformat%")
         self.dutil.action("addPartition", self.part(after).name, *how, str(part["size"]))
 
-    def _volume(self, uuid, wanted):
-        found = [v for v in self.part(uuid).container["Volumes"] if wanted(v)]
+    @staticmethod
+    def _volume(part, uuid):
+        found = [v for v in (part.container or {"Volumes": ()})["Volumes"] if v["APFSVolumeUUID"] == uuid]
         if len(found) != 1:
-            raise Unexplained(f"{len(found)} such volumes in {uuid}")
+            raise Unexplained(f"volume {uuid} is not in {part.uuid}")
         return found[0]["DeviceIdentifier"]
 
     @act
     def data_volume(self, row, seen, volume):
-        self.dutil.changeVolumeRole(self._volume(row["uuid"], lambda v: True), "D")
+        self.dutil.changeVolumeRole(self._volume(self.judged(row, seen), volume), "D")
 
     @act
     def add_volume(self, row, seen, label, role, beside):
-        uuid = row["uuid"]
-        ref = self.part(uuid).container["ContainerReference"]
-        more = {"groupWith": self._volume(uuid, lambda v: v["APFSVolumeUUID"] == beside)} if beside else {}
-        self.dutil.addVolume(ref, label, role=role, **more)
+        part = self.judged(row, seen)
+        more = {"groupWith": self._volume(part, beside)} if beside else {}
+        self.dutil.addVolume(part.container["ContainerReference"], label, role=role, **more)
 
     @act
     def name_volumes(self, row, seen, names):
-        uuid = row["uuid"]
-        for volume, name in names.items():
-            self.dutil.rename(self._volume(uuid, lambda v: v["APFSVolumeUUID"] == volume), name)
+        self.judged(row, seen)
+        for volume, name in names.items():  # each new name makes the last look old
+            self.dutil.rename(self._volume(self.part(row["uuid"]), volume), name)
 
     @act
     def remove(self, row, seen):

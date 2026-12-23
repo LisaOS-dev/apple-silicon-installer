@@ -98,17 +98,12 @@ class Contents(main.InstallerMain):
 
     def choose_start(self, mac, created, seen):
         self.ins = self.ins or stub.StubInstaller(self.sysinfo, self.dutil, self.osinfo)
-        self._again = lambda: self._startup(mac, created[0], seen)
-        self._again()
+        self.before_bless = lambda: self._startup(mac, created[0], seen)
+        self.before_bless()
         self.ins.get_paths()
         self.ins.prepare_for_bless()
         self.bless()
         self.ins.prepare_for_step2()
-
-    def get_admin_credentials(self):
-        """`bless` asks for the password and then acts at once."""
-        super().get_admin_credentials()
-        self._again()
 
     def last_step(self):
         """The hold of the power button, which only the person can do."""
