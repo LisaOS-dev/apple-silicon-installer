@@ -64,13 +64,20 @@ class Flow:
         return value["created"]
 
     def _ours(self, value, now):
+        """Judge every partition this install made; returns what each one is,
+        for the act that follows to touch that and nothing else."""
         undo_plan(value, now, self.mac.disk(), self.mac.efi_copy(value["created"]))
+        seen = {}
         for made in value["created"]:
             here = still_here(value, made, now)
-            if here and made["type"] == "Apple_APFS":
-                same_inside(value, made, self.mac.inside(here["uuid"]))
-            elif here:
-                same_mark(value, made, self.mac.mark(here["uuid"]))
+            if not here:
+                continue
+            is_now = seen[here["uuid"]] = self.mac.identity(here)
+            if here["type"] == "Apple_APFS":
+                same_inside(value, made, is_now)
+            elif made["type"] != "Apple_APFS":  # an emptied container's place holds nothing to judge
+                same_mark(value, made, is_now)
+        return seen
 
     def _last_look(self, plan):
         self.mac.check_health(plan["container"])
@@ -90,11 +97,11 @@ class Flow:
                 if part["type"] == "Apple_APFS":
                     self._volumes(after)
             value = self.record.load()
+            seen = self._ours(value, self.mac.table())
             will = self.mac.expected(value["created"], value["install"])
             self.record.step("write", "started", marks={u: [*value["marks"][u], m] for u, m in will.items()})
-            self._ours(self.record.load(), self.mac.table())
             self.say("Copying Lisa")
-            self.mac.write(value["created"], value)
+            self.mac.write(value["created"], value, seen)
             self.record.step("write", "done", marks={u: [m] for u, m in will.items()})
         if not self._done("start"):
             created = self.whole()
@@ -193,11 +200,11 @@ class Flow:
             raise Unexplained(f"{unasked} were not on the list that was confirmed")
         for made in reversed(self.record.load()["created"]):
             value, now = self.record.load(), self.mac.table()
-            self._ours(value, now)
+            seen = self._ours(value, now)
             here = still_here(value, made, now)
             self.record.step(f"undo:{made['uuid']}", "started")
             if here:
-                self.mac.remove(here)
+                self.mac.remove(here, seen[here["uuid"]])
                 only_these_changed(now, self.mac.table(), removed=[here["uuid"]])
             self.record.step(f"undo:{made['uuid']}", "done", removed=made["uuid"])
 

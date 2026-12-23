@@ -25,7 +25,7 @@ class Contents(main.InstallerMain):
         self.part.label = NAME  # until now it carried the install's own
         self.ins = stub.StubInstaller(self.sysinfo, self.dutil, self.osinfo)
 
-    def write(self, mac, created, record):
+    def write(self, mac, created, record, seen):
         self._stub(mac, created)
         apple = copy.copy(next(i for i in main.IPSW_VERSIONS if i.version == self.restore["version"]))
         apple.url = self.restore["path"]
@@ -35,7 +35,8 @@ class Contents(main.InstallerMain):
 
         self.osins = osinstall.OSInstaller(self.dutil, None, dict(self.template, package=self.package))
         self.osins.pkg = zipfile.ZipFile(self.package)  # kept and checked; load_package only knows its own folder
-        self.osins.part_info = [mac.part(row["uuid"]) for row in created[1:]]
+        # The startup files took minutes: each partition is looked at once more.
+        self.osins.part_info = [mac.judged(row, seen[row["uuid"]]) for row in created[1:]]
         for part, info in zip(self.template["partitions"], self.osins.part_info, strict=True):
             if part["type"] == "EFI":
                 self.osins.efi_part = info

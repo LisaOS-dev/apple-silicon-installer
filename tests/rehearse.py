@@ -50,13 +50,13 @@ class Rehearsal(RealMac):
     def data_volume(self, *a): self._act(lambda: RealMac.data_volume(self, *a))
     def add_volume(self, *a): self._act(lambda: RealMac.add_volume(self, *a))
     def name_volumes(self, *a): self._act(lambda: RealMac.name_volumes(self, *a))
-    def write(self, created, record): self._act(lambda: self._fill(created, record))
-    def _fill(self, created, record):
+    def write(self, created, record, seen): self._act(lambda: self._fill(created, record, seen))
+    def _fill(self, created, record, seen):
         """What tells each filesystem from another, as an install writes it."""
         c = self.contents
         with zipfile.ZipFile(c.package) as kept:
             for part, row in zip(c.template["partitions"], created[1:]):
-                info = self.part(row["uuid"])
+                info = self.judged(row, seen[row["uuid"]])
                 if part.get("format"):
                     c._fat(part, info, c.volume_id(part, record["install"]))
                 else:

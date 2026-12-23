@@ -143,6 +143,18 @@ class RealMac:
             raise Unexplained(f"{uuid} cannot be read")
         return mark(head)
 
+    def identity(self, row):
+        """What tells a partition from another in its place."""
+        return self.inside(row["uuid"]) if row["type"] == "Apple_APFS" else self.mark(row["uuid"])
+
+    def judged(self, row, seen):
+        """The partition, looked at anew right before it is touched: the one
+        in the record, and what was judged to be in it."""
+        part = self.part(row["uuid"])
+        if (part.type, part.offset, part.size) != (row["type"], row["offset"], row["size"]) or self.identity(row) != seen:
+            raise Unexplained(f"partition {part.uuid} changed right before it was to be touched")
+        return part
+
     def expected(self, created, install):
         """What each partition begins with once Lisa is in it."""
         return self.contents.marks(created, install)
@@ -202,18 +214,18 @@ class RealMac:
             self.dutil.rename(self._volume(uuid, lambda v: v["APFSVolumeUUID"] == volume), name)
 
     @act
-    def remove(self, row):
-        part = self.part(row["uuid"])
-        if (part.type, part.offset, part.size) != (row["type"], row["offset"], row["size"]):
-            raise Unexplained(f"partition {part.uuid} changed right before it was to be removed")
+    def remove(self, row, seen):
+        part = self.judged(row, seen)
         if part.container is not None:
             self.dutil.action("apfs", "deleteContainer", part.container["ContainerReference"])
         else:
             self.dutil.action("eraseVolume", "free", "free", part.name)
 
     @act
-    def write(self, created, record):
-        self.contents.write(self, created, record)
+    def write(self, created, record, seen):
+        for row in created:
+            self.judged(row, seen[row["uuid"]])
+        self.contents.write(self, created, record, seen)
 
     @act
     def choose_start(self, created):
