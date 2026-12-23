@@ -2,7 +2,7 @@
 """The Mac itself: what it says and what is done to it
 (docs /system/install, M1 Macs). Every act finds its partition by its own
 identity at that moment; a name like disk0s4 is never kept."""
-import hashlib, json, os, plistlib, re, subprocess, time, uuid as uuids
+import functools, hashlib, json, os, plistlib, re, subprocess, time, uuid as uuids
 
 import lisa_apple
 from lisa_preflight import KEPT_FREE, Refused, Space
@@ -56,23 +56,54 @@ def backup_age(said, now):
     return now - time.mktime(time.strptime(found[0], "%Y-%m-%d-%H%M%S"))
 
 
+def act(change):
+    """An act on the disk: it looks for itself, and no look outlives it."""
+    @functools.wraps(change)
+    def done(self, *args):
+        self._seen = None
+        try:
+            return change(self, *args)
+        finally:
+            self._seen = None
+    return done
+
+
 class RealMac:
     """The acts of lisa_flow on one disk of this Mac."""
 
     def __init__(self, dutil, disk, end=None, contents=None, kept=(), say=print):
         self.dutil, self.name, self.contents, self.kept, self.say = dutil, disk, contents, kept, say
+        self._seen = None
 
     # -- what it says -----------------------------------------------------
 
     def _parts(self):
-        self.dutil.get_info()
-        return [p for p in self.dutil.get_partitions(self.name) if not p.free]
+        """This disk and the containers in it, asked anew. macOS can say it of
+        every disk at once, and takes seconds for each other one."""
+        d = self.dutil
+        d.get_list()
+        d.ctnr_by_ref, d.ctnr_by_store = {}, {}
+        mine = {p["DeviceIdentifier"] for p in d.disk_parts[self.name].get("Partitions", [])}
+        for name, disk in d.disk_parts.items():
+            if mine & {s["DeviceIdentifier"] for s in disk.get("APFSPhysicalStores", [])}:
+                d.get_apfs_list(name)
+        self._seen = [p for p in d.get_partitions(self.name) if not p.free]
+        return self._seen
 
-    def part(self, uuid):
-        found = [p for p in self._parts() if p.uuid == uuid]
+    @staticmethod
+    def _one(parts, uuid):
+        found = [p for p in parts if p.uuid == uuid]
         if len(found) != 1:
             raise Unexplained(f"partition {uuid} is not on this disk")
         return found[0]
+
+    def part(self, uuid):
+        """The partition as it is now; every act begins here."""
+        return self._one(self._parts(), uuid)
+
+    def _looked(self, uuid):
+        """The partition in the look `table` just took: one check judges one look."""
+        return self._one(self._seen or self._parts(), uuid)
 
     def table(self):
         return [dict(uuid=p.uuid, type=p.type, offset=p.offset, size=p.size)
@@ -82,7 +113,7 @@ class RealMac:
         """Apple gives its internal disk no identity of its own; its first
         partition's is made with the disk and never remade by an install."""
         parts = self._parts()
-        info = self.dutil.disks[self.name]
+        info = self.dutil.get("info", "-plist", self.name)
         return {"uuid": parts[0].uuid, "size": info["Size"], "model": info["MediaName"]}
 
     def end(self):
@@ -95,7 +126,7 @@ class RealMac:
 
     def inside(self, uuid):
         """The container in a partition and its volumes, or None."""
-        c = self.part(uuid).container
+        c = self._looked(uuid).container
         ids = {v["DeviceIdentifier"]: v["APFSVolumeUUID"] for v in c["Volumes"]} if c else {}
         return c and dict(container=c["APFSContainerUUID"], stores=sorted(s["DiskUUID"] for s in c["PhysicalStores"]),
                           groups=sorted([g["APFSVolumeGroupUUID"], sorted(ids.get(v["DeviceIdentifier"], "?") for v in g["Volumes"])]
@@ -103,10 +134,10 @@ class RealMac:
                           volumes=sorted([v["APFSVolumeUUID"], v["Name"]] for v in c["Volumes"]))
 
     def name_of(self, uuid):
-        return self.part(uuid).name
+        return self._looked(uuid).name
 
     def mark(self, uuid):
-        with open(f"/dev/r{self.part(uuid).name}", "rb", buffering=0) as f:
+        with open(f"/dev/r{self._looked(uuid).name}", "rb", buffering=0) as f:
             head = f.read(HEAD)
         if len(head) < HEAD:
             raise Unexplained(f"{uuid} cannot be read")
@@ -137,11 +168,13 @@ class RealMac:
 
     # -- the acts ---------------------------------------------------------
 
+    @act
     def shrink(self, uuid, size):
         self.dutil.resizeContainer(self.part(uuid).name, size)
 
     grow = shrink
 
+    @act
     def create(self, after, part):
         kind = ASKED[part["type"]]
         how = ("apfs", part["label"]) if kind is None else (kind, "%noformat%")
@@ -153,18 +186,22 @@ class RealMac:
             raise Unexplained(f"{len(found)} such volumes in {uuid}")
         return found[0]["DeviceIdentifier"]
 
+    @act
     def data_volume(self, uuid):
         self.dutil.changeVolumeRole(self._volume(uuid, lambda v: True), "D")
 
+    @act
     def add_volume(self, uuid, label, role, beside):
         ref = self.part(uuid).container["ContainerReference"]
         more = {"groupWith": self._volume(uuid, lambda v: v["APFSVolumeUUID"] == beside)} if beside else {}
         self.dutil.addVolume(ref, label, role=role, **more)
 
+    @act
     def name_volumes(self, uuid, names):
         for volume, name in names.items():
             self.dutil.rename(self._volume(uuid, lambda v: v["APFSVolumeUUID"] == volume), name)
 
+    @act
     def remove(self, row):
         part = self.part(row["uuid"])
         if (part.type, part.offset, part.size) != (row["type"], row["offset"], row["size"]):
@@ -174,9 +211,11 @@ class RealMac:
         else:
             self.dutil.action("eraseVolume", "free", "free", part.name)
 
+    @act
     def write(self, created, record):
         self.contents.write(self, created, record)
 
+    @act
     def choose_start(self, created):
         self.contents.choose_start(self, created)
 

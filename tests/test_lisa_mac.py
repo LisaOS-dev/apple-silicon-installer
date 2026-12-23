@@ -12,8 +12,15 @@ def part(name, uuid, type, offset, size, container=None, free=False):
     return types.SimpleNamespace(name=name, uuid=uuid, type=type, offset=offset, size=size, container=container, free=free)
 
 class FakeDiskUtil:
-    def __init__(self, parts): self.parts, self.asked = parts, []; self.disks = {"disk0": {"Size": 1000, "MediaName": "APPLE SSD"}}
-    def get_info(self): pass
+    def __init__(self, parts): self.parts, self.asked, self.looks, self.told = parts, [], 0, []
+    def get_info(self): raise AssertionError("every disk of the Mac was asked for")
+    def get_list(self):
+        self.looks += 1
+        self.disk_parts = {"disk0": dict(Partitions=[dict(DeviceIdentifier=n) for n in ("disk0s1", "disk0s2", "disk0s5", "disk0s6", "disk0s3")]),
+                           "disk3": dict(APFSPhysicalStores=[dict(DeviceIdentifier="disk0s2")]), "disk7": dict(APFSPhysicalStores=[dict(DeviceIdentifier="disk0s5")]),
+                           "disk8": dict(Partitions=[dict(DeviceIdentifier="disk8s1")]), "disk9": dict(APFSPhysicalStores=[dict(DeviceIdentifier="disk8s1")])}
+    def get_apfs_list(self, name): self.told.append(name)
+    def get(self, *args): assert args == ("info", "-plist", "disk0"), args; return {"Size": 1000, "MediaName": "APPLE SSD"}
     def get_partitions(self, disk): return list(self.parts)
     def action(self, *args, **kw): self.asked.append(args)
     def resizeContainer(self, name, size): self.asked.append(("resize", name, size))
@@ -48,6 +55,18 @@ class Acts(unittest.TestCase):
     def test_the_table_is_the_disk_without_its_gaps(self):
         self.assertEqual([r["uuid"] for r in self.mac.table()], ["ISC", "MAC", "STUB", "EFI", "REC"])
         self.assertEqual(self.mac.disk(), {"uuid": "ISC", "size": 1000, "model": "APPLE SSD"})
+
+    def test_only_this_disk_and_its_containers_are_asked_for(self):
+        self.mac.table(); self.assertEqual(self.d.told, ["disk3", "disk7"])
+
+    def test_one_check_judges_one_look_and_an_act_ends_it(self):
+        self.mac.table(); self.mac.name_of("EFI"); self.mac.name_of("STUB"); self.assertEqual(self.d.looks, 1)
+        self.mac.part("EFI"); self.assertEqual(self.d.looks, 2)
+        self.mac.shrink("MAC", 300); self.assertEqual(self.d.looks, 3); self.mac.name_of("EFI"); self.assertEqual(self.d.looks, 4)
+        def refused(*a): raise RuntimeError
+        self.d.resizeContainer = refused
+        with self.assertRaises(RuntimeError): self.mac.shrink("MAC", 200)
+        self.mac.name_of("EFI"); self.assertEqual(self.d.looks, 6)
 
     def test_partitions_are_asked_for_in_the_one_spelling_that_makes_one(self):
         self.mac.create("STUB", dict(name="Boot", type="Linux Filesystem", size=9)); self.mac.create("MAC", dict(name="Lisa", type="Apple_APFS", size=8, label="Lisa 12345678"))
