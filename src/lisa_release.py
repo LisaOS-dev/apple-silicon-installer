@@ -17,9 +17,14 @@ class OnlyHttps(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+def request(url, start=0):
+    # The host answers Python's own name with 403 (measured 2026-12-23).
+    headers = {"User-Agent": "Lisa-Installer/1", **({"Range": f"bytes={start}-"} if start else {})}
+    return urllib.request.Request(url, headers=headers)
+
+
 def fetch(url, start=0):
-    request = urllib.request.Request(url, headers={"Range": f"bytes={start}-"} if start else {})
-    return urllib.request.build_opener(OnlyHttps).open(request, timeout=60)
+    return urllib.request.build_opener(OnlyHttps).open(request(url, start), timeout=60)
 
 
 def metadata(base, fetch=fetch):

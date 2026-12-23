@@ -46,6 +46,10 @@ class Words(unittest.TestCase):
         host = Host({"metadata/" + n: raw for n, raw in r.files().items()})
         with self.assertRaises(NotSigned): provenance("https://x/base", envelope(r.root, *r.roots[:2]), NOW, host)
 
+    def test_it_gives_its_own_name(self):
+        self.assertEqual(lisa_release.request("https://x/a", 5).header_items(), [("User-agent", "Lisa-Installer/1"), ("Range", "bytes=5-")])
+        self.assertEqual(lisa_release.request("https://x/a").header_items(), [("User-agent", "Lisa-Installer/1")])
+
     def test_only_https_is_followed(self):
         go = lisa_release.OnlyHttps().redirect_request
         request = lisa_release.urllib.request.Request("https://x/a")
