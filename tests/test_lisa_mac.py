@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 """What macOS's own tools say, as they said it on macOS 27.2.1 on 2026-12-23,
 and what they are asked for."""
-import json, os, pathlib, sys, tempfile, time, types, unittest
+import json, os, pathlib, subprocess, sys, tempfile, time, types, unittest, unittest.mock
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "src"))
 import lisa_mac
 from lisa_mac import RealMac, backup_age, filevault, power
@@ -67,6 +67,23 @@ class Acts(unittest.TestCase):
         self.d.resizeContainer = refused
         with self.assertRaises(RuntimeError): self.mac.shrink("MAC", 200)
         self.mac.name_of("EFI"); self.assertEqual(self.d.looks, 6)
+
+    def test_a_disk_macos_leaves_out_for_a_moment_is_looked_for_again(self):
+        # Measured on macOS 27.2.1 (probe 9): 4 of 1071 lists had no word of a disk that was there.
+        whole, info, lost = self.d.get_list, self.d.get, []
+        def left_out():
+            whole()
+            if lost: lost.pop(); self.d.disk_parts.clear()
+        def failing(*a):
+            if lost: lost.pop(); raise subprocess.CalledProcessError(1, a)
+            return info(*a)
+        self.d.get_list, self.d.get = left_out, failing; waited = []
+        with unittest.mock.patch.object(lisa_mac.time, "sleep", waited.append):
+            expected = self.mac.table(); lost[:] = [1, 1]; self.assertEqual(self.mac.table(), expected); self.assertEqual(len(waited), 2)
+            self.d.get_list = whole; self.mac.table(); lost[:] = [1]; self.assertEqual(self.mac.disk()["size"], 1000)
+            self.d.get_list, lost[:] = left_out, [1] * 99
+            with self.assertRaises(Unexplained): self.mac.table()
+            self.assertLess(len(waited), 40); self.assertEqual(self.d.asked, [])
 
     def test_partitions_are_asked_for_in_the_one_spelling_that_makes_one(self):
         self.mac.create("STUB", dict(name="Boot", type="Linux Filesystem", size=9)); self.mac.create("MAC", dict(name="Lisa", type="Apple_APFS", size=8, label="Lisa 12345678"))
