@@ -74,23 +74,49 @@ class Acts(unittest.TestCase):
         with self.assertRaises(KeyError): self.mac.create("MAC", dict(name="x", type="Apple_HFS", size=1))
 
     def test_a_container_is_deleted_as_one_and_the_rest_as_partitions(self):
-        self.mac.remove(dict(uuid="STUB", type="Apple_APFS", offset=420, size=25)); self.mac.remove(dict(uuid="EFI", type="EFI", offset=450, size=5))
+        self.container(); self.mac.mark = lambda uuid: "fat 1"
+        self.mac.remove(self.STUB, self.mac.inside("STUB")); self.mac.remove(self.EFI, "fat 1")
         self.assertEqual(self.d.asked, [("apfs", "deleteContainer", "disk7"), ("eraseVolume", "free", "free", "disk0s6")])
 
+    STUB, EFI = dict(uuid="STUB", type="Apple_APFS", offset=420, size=25), dict(uuid="EFI", type="EFI", offset=450, size=5)
+
+    def test_what_was_judged_is_what_is_removed(self):
+        self.container(); self.mac.mark = lambda uuid: "fat 1"; seen = self.mac.inside("STUB")
+        for change in (dict(APFSContainerUUID="X"), dict(PhysicalStores=[{"DiskUUID": "X"}]), dict(VolumeGroups=[]), dict(Volumes=[])):
+            self.d.parts[2].container = {**self.kept, **change}
+            with self.assertRaises(Unexplained): self.mac.remove(self.STUB, seen)
+        self.d.parts[2].container = None
+        with self.assertRaises(Unexplained): self.mac.remove(self.STUB, seen)
+        with self.assertRaises(Unexplained): self.mac.remove(self.EFI, "fat 2")
+        self.assertEqual(self.d.asked, [])
+        self.mac.remove(self.STUB, None); self.assertEqual(self.d.asked, [("eraseVolume", "free", "free", "disk0s5")])
+
+    def test_what_was_judged_is_what_is_written(self):
+        self.container(); marks = {"EFI": "a"}; self.mac.mark = marks.get; done = []
+        self.mac.contents = types.SimpleNamespace(write=lambda *a: done.append(a)); seen = {"STUB": self.mac.inside("STUB"), "EFI": "a"}
+        self.mac.write([self.STUB, self.EFI], {}, seen); self.assertEqual(len(done), 1)
+        marks["EFI"] = "b"
+        with self.assertRaises(Unexplained): self.mac.write([self.STUB, self.EFI], {}, seen)
+        self.assertEqual(len(done), 1)
+
     def test_what_a_container_is(self):
-        self.d.parts[2].container.update(APFSContainerUUID="C", PhysicalStores=[{"DiskUUID": "STUB"}], VolumeGroups=[{"APFSVolumeGroupUUID": "G", "Volumes": [{"DeviceIdentifier": "disk7s2"}]}],
-                                         Volumes=[{"APFSVolumeUUID": "V2", "Name": "Lisa", "DeviceIdentifier": "disk7s2"}, {"APFSVolumeUUID": "V1", "Name": "Preboot", "DeviceIdentifier": "disk7s1"}])
+        self.container()
         self.assertEqual(self.mac.inside("STUB"), dict(container="C", stores=["STUB"], groups=[["G", ["V2"]]], volumes=[["V1", "Preboot"], ["V2", "Lisa"]]))
         self.d.parts[2].container = None; self.assertIsNone(self.mac.inside("STUB"))
 
+    def container(self):
+        self.d.parts[2] = part("disk0s5", "STUB", "Apple_APFS", 420, 25, {"ContainerReference": "disk7"}); self.kept = self.d.parts[2].container
+        self.kept.update(APFSContainerUUID="C", PhysicalStores=[{"DiskUUID": "STUB"}], VolumeGroups=[{"APFSVolumeGroupUUID": "G", "Volumes": [{"DeviceIdentifier": "disk7s2"}]}],
+                                         Volumes=[{"APFSVolumeUUID": "V2", "Name": "Lisa", "DeviceIdentifier": "disk7s2"}, {"APFSVolumeUUID": "V1", "Name": "Preboot", "DeviceIdentifier": "disk7s1"}])
+
     def test_a_partition_that_changed_right_before_is_not_removed(self):
         for row in (dict(uuid="EFI", type="EFI", offset=450, size=6), dict(uuid="GONE", type="EFI", offset=1, size=1)):
-            with self.assertRaises(Unexplained): self.mac.remove(row)
+            with self.assertRaises(Unexplained): self.mac.remove(row, "a")
         self.assertEqual(self.d.asked, [])
 
     def test_a_name_that_moved_is_found_again(self):
         self.d.parts[4] = part("disk0s9", "EFI", "EFI", 450, 5)
-        self.mac.remove(dict(uuid="EFI", type="EFI", offset=450, size=5)); self.assertEqual(self.d.asked[-1][-1], "disk0s9")
+        self.mac.mark = lambda uuid: "a"; self.mac.remove(self.EFI, "a"); self.assertEqual(self.d.asked[-1][-1], "disk0s9")
 
     def test_the_efi_copy_says_what_it_can(self):
         efi = [dict(uuid="EFI", type="EFI", offset=450, size=5)]

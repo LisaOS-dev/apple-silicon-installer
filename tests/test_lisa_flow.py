@@ -53,12 +53,15 @@ class FakeMac:
             halves.append(lambda: self.stores.update({new["uuid"]: dict(container="C-" + new["uuid"], stores=[new["uuid"]], groups=[], volumes=[["V-" + new["uuid"], part["label"]]])}))
         self._act("create " + part["name"], *halves)
         if self.booter: self.rows.append(row(f"B{self.made}", "Apple_Boot", new["offset"] + new["size"], 134217728))
-    def remove(self, gone):
-        r = self._row(gone["uuid"])
+    def identity(self, row): return self.inside(row["uuid"]) if row["type"] == "Apple_APFS" else self.mark(row["uuid"])
+    def _judged(self, row, seen):
+        if self.identity(row) != seen: raise Unexplained(f"{row['uuid']} is not what was judged")
+    def remove(self, gone, seen):
+        self._judged(gone, seen); r = self._row(gone["uuid"])
         halves = [lambda: (self.rows.remove(r), r["type"] == "EFI" and setattr(self, "copy", None))]
         # Measured on macOS 27.2.1 (probe 7): emptied, then for a moment another
         # type under another identity, then gone.
-        if r["type"] == "Apple_APFS": halves[:0] = [lambda: self.stores.pop(gone["uuid"], None), lambda: r.update(type="Apple_KFS", uuid="K-" + r["uuid"])]
+        if r["type"] == "Apple_APFS": halves[:0] = [lambda: self.stores.pop(gone["uuid"], None), lambda: (r.update(type="Apple_KFS", uuid="K-" + r["uuid"]), self.marks.update({r["uuid"]: "kfs"}))]
         self._act("remove", *halves)
     def inside(self, uuid): return copy.deepcopy(self.stores.get(uuid))
     def data_volume(self, uuid): self._act("data", lambda: None)
@@ -74,7 +77,8 @@ class FakeMac:
     def name_of(self, uuid): return "disk0s9"
     def mark(self, uuid): return self.marks[uuid]
     def expected(self, created, install): return {r["uuid"]: "new" for r in created if r["type"] != "Apple_APFS"}
-    def write(self, created, record):
+    def write(self, created, record, seen):
+        for r in created: self._judged(r, seen[r["uuid"]])
         def half():
             self.written = None; self.copy = copy.deepcopy(record)
             for u in [r["uuid"] for r in created if r["type"] != "Apple_APFS"][:2]: self.marks[u] = "new"
@@ -281,6 +285,26 @@ class NotOurs(Base):
             mac = Grouped(cut); flow = self.flow(mac)
             with self.assertRaises(PowerCut): flow.install("I", PLAN)
             mac.cut = None; self.by_hand(mac, flow); mac.startup = "macOS"; flow.undo(flow.going()); self.assertEqual(mac.table(), BEFORE)
+
+    def test_a_swap_between_the_check_and_the_act(self):
+        """The record is written after the check and before the act; what was
+        judged goes with the act, and the act asks for nothing else."""
+        def swap(mac, flow, name, change):
+            step = flow.record.step
+            def then(what, state, **kw):
+                step(what, state, **kw)
+                if (what, state) == (name, "started"): change(mac); mac.log.append("swapped")
+            flow.record.step = then
+        other = dict(container="X", stores=["OTHER"], groups=[], volumes=[["V", "Other"]])
+        for name, change in (("undo:U1", lambda m: m.stores.update(U1=other)), ("undo:U1", lambda m: m.stores.pop("U1")),
+                             ("undo:U3", lambda m: m.marks.update(U3="other")), ("undo:U2", lambda m: m.marks.update(U2="empty"))):
+            mac = FakeMac(); flow = self.flow(mac); flow.install("I", PLAN); mac.startup = "macOS"; swap(mac, flow, name, change); going = flow.going()
+            with self.assertRaises(Unexplained): flow.undo(going)
+            self.assertEqual(mac.log[-1], "swapped", name); self.assertIn(name[5:], [r["uuid"] for r in mac.table()])
+        for change in (lambda m: m.stores.update(U1=other), lambda m: m.marks.update(U4="other"), lambda m: m.marks.update(U4="new")):
+            mac = FakeMac(); flow = self.flow(mac); swap(mac, flow, "write", change)
+            with self.assertRaises(Unexplained): flow.install("I", PLAN)
+            self.assertEqual(mac.log[-1], "swapped")
 
     def test_a_same_sized_partition_elsewhere_in_the_gap(self):
         mac, flow = self.at("create Lisa"); mac.rows.append(row("OTHER", "Apple_APFS", 402 * G, G * 5 // 2)); self.left_alone(mac, flow, "OTHER")
