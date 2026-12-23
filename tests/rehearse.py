@@ -10,7 +10,7 @@ ones, starts it again to finish or to undo, and compares the partition table.
 The startup volumes are made as an install makes them and stay empty; each
 other partition gets only what tells its filesystem from another.
 """
-import json, os, pathlib, re, signal, subprocess, sys, threading, uuid, zipfile
+import json, os, pathlib, signal, subprocess, sys, threading, uuid, zipfile
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "src"))
 import diskutil
 from lisa_flow import Flow
@@ -104,21 +104,32 @@ def start(name, folder, what, cut="-", during="-"):
     return p.returncode, p.stdout.decode()
 
 
-def by_hand(name, folder, said):
+def by_hand(name, folder, before):
     """In the instant between macOS making a partition and the record of it
-    the program asks the person to remove it; here the script does that, by
-    the very words it was told."""
-    found = re.search(r"diskutil eraseVolume free free (disk\d+s\d+)", said)
-    if found and found.group(1).startswith(name + "s"):
-        subprocess.run(["diskutil", "eraseVolume", "free", "free", found.group(1)], check=True, stdout=subprocess.DEVNULL)
-        return found.group(1)
+    nothing proves the maker, and the program leaves it. This script knows its
+    own disk image: it takes out the one partition that neither it nor the
+    record knows."""
+    path = os.path.join(folder, "record", "install.json")
+    if not os.path.exists(path):
+        return None
+    with open(path) as f:
+        value = json.load(f)
+    if not (value["steps"] and value["steps"][-1][0].startswith("create:") and value["steps"][-1][1] == "started"):
+        return None
+    known = {r["uuid"] for r in before + value["created"]}
+    mac = RealMac(diskutil.DiskUtil(), name)
+    new = [r for r in mac.table() if r["uuid"] not in known]
+    if len(new) != 1:
+        return None
+    subprocess.run(["diskutil", "eraseVolume", "free", "free", mac.name_of(new[0]["uuid"])], check=True, stdout=subprocess.DEVNULL)
+    return new[0]["type"]
 
 
-def again(name, folder, what):
+def again(name, folder, what, before):
     code, said = start(name, folder, what)
-    if code and (removed := by_hand(name, folder, said)):
+    if code and "whose this one is" in said and (removed := by_hand(name, folder, before)):
         code, said = start(name, folder, what)
-        print("  told to remove", removed, "by hand", flush=True)
+        print("  left alone by the program, taken out by this script:", removed, flush=True)
     return code, said
 
 
@@ -152,11 +163,11 @@ def main(folder):
         for i, (cut, during) in enumerate(points):
             code, _ = start(name, folder, "install", cut, during)
             if i % 2:
-                ended, said = again(name, folder, "resume")
+                ended, said = again(name, folder, "resume", before)
                 expect(f"stopped {during} at {cut} ({code}), finished", ended == 0 and installed() == shape, said)
             code, said = start(name, folder, "undo", (i * 3) % 10, "during" if i % 3 == 0 else "-")
-            by_hand(name, folder, said)
-            ended, said = again(name, folder, "undo") if os.path.exists(os.path.join(folder, "record", "install.json")) else (code, "")
+            if "whose this one is" in said: by_hand(name, folder, before)
+            ended, said = again(name, folder, "undo", before) if os.path.exists(os.path.join(folder, "record", "install.json")) else (code, "")
             expect(f"stopped {during} at {cut}, undone after a stopped undo ({code})", ended == 0 and mac.table() == before, said)
             if wrong: return wrong
         return wrong

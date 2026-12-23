@@ -143,7 +143,11 @@ class Flow:
         """A startup container's four volumes, each in the record before the
         next one is made; they get their own names last."""
         data = self.record.load()["inside"][uuid]["volumes"][0][0]
+        self.record.step("volumes", "started")
         self.mac.data_volume(uuid)
+        inside = self.mac.inside(uuid)
+        same_inside(self.record.load(), dict(uuid=uuid), inside)
+        self.record.step("volumes", "done", inside={uuid: inside})
         names = {data: "Lisa - Data"}
         for name, role in VOLUMES:
             value = self.record.load()
@@ -200,26 +204,29 @@ class Flow:
     def _adopt(self):
         """A partition made right before a stop is not in the record. A
         container under this install's own name is taken into it. Of any other
-        nothing says who made it: the person who knows removes it."""
+        nothing says who made it: it stays, and the person is told of it only
+        when every other partition is as recorded."""
         value, stopped = self.record.load(), self.record.stopped_at()
         if not (stopped or "").startswith("create:"):
             return
         part = next(p for p in value["plan"]["parts"] if "create:" + p["name"] == stopped)
         known = {r["uuid"] for r in value["before"] + value["created"]}
-        new = [r for r in self.mac.table() if r["uuid"] not in known]
+        now = self.mac.table()
+        new = [r for r in now if r["uuid"] not in known]
+        before = [dict(r, size=value["plan"]["size"]) if r["uuid"] == value["container"] else r for r in value["before"]] + value["created"]
+        only_these_changed(before, [r for r in now if r["uuid"] in known])
         if not new:
             return
-        if len(new) == 1 and part["type"] == new[0]["type"] == "Apple_APFS":
-            inside = self.mac.inside(new[0]["uuid"])
-            if inside and [name for _, name in inside["volumes"]] == [label(value, part["name"])]:
-                old = next(r for r in value["before"] if r["uuid"] == value["container"])
-                before = [dict(r, size=value["plan"]["size"]) if r == old else r for r in value["before"]] + value["created"]
-                return self._made(part, self._new(before, part))
+        if len(new) != 1:
+            raise Unexplained(f"{new} are not in the record")
         row = new[0]
-        raise Refused(f"The installer was stopped just as macOS made a partition, and nothing on the disk proves that this one is the "
-                      f"installer's: {self.mac.name_of(row['uuid'])}, {row['type']}, {row['size'] / GB:.1f} GB.",
-                      f"If you did not make it yourself, remove it with `sudo diskutil eraseVolume free free {self.mac.name_of(row['uuid'])}` "
-                      "and run this line again.")
+        if part["type"] == row["type"] == "Apple_APFS":
+            inside = self.mac.inside(row["uuid"])
+            if inside and [name for _, name in inside["volumes"]] == [label(value, part["name"])]:
+                return self._made(part, self._new(before, part))
+        raise Refused("The installer was stopped just as macOS made a partition, and nothing on the disk proves whose this one is: "
+                      f"{self.mac.name_of(row['uuid'])}, {row['type']}, {row['size'] / GB:.1f} GB. It was left alone.",
+                      "Make sure that it is not yours and holds nothing you need. When it is gone, run this line again.")
 
     def undo(self, confirmed):
         value = self.record.load()
@@ -229,6 +236,7 @@ class Flow:
         if self.record.stopped_at() in ("shrink", "grow"):
             self.mac.check_health(value["container"])
         self.going()
+        value = self.record.load()
         self._ours(value, self.mac.table())  # said before the undo is begun
         self.record.undoing()
         self._clear(confirmed)

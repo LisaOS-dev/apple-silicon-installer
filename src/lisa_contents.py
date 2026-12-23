@@ -6,6 +6,7 @@ import copy, json, os, shutil, subprocess, unicodedata, zipfile
 import asahi_firmware.core
 import main, osinstall, stub
 from lisa_mac import HEAD, mark
+from lisa_signed import NotSigned
 
 NAME = "Lisa"
 
@@ -70,8 +71,14 @@ class Contents(main.InstallerMain):
                 if part.get("format") == "fat":
                     found[row["uuid"]] = f"fat {self.volume_id(part, install):08x}"
                 else:
-                    with kept.open(part["image"]) as image:
-                        found[row["uuid"]] = mark(image.read(HEAD))
+                    try:
+                        with kept.open(part["image"]) as image:
+                            head = image.read(HEAD)
+                    except KeyError as error:
+                        raise NotSigned(f"the package has no image for {part.get('name')}: {error}")
+                    if len(head) < HEAD:
+                        raise NotSigned(f"{part['image']} is too short to be a filesystem")
+                    found[row["uuid"]] = mark(head)
         return found
 
     @staticmethod

@@ -127,12 +127,15 @@ def same_inside(record, made, inside):
     steps = [s for s in record["steps"] if not s[0].startswith("undo:")]
     at = steps[-1] if steps else ["", ""]
     making = label(record, at[0][7:]) if at[0].startswith("volume:") and at[1] == "started" else None
+    changing = making or at == ["volumes", "started"]
     new = [v for v, name in inside["volumes"] if v not in made_in and making and name == making]
-    ours, groups = made_in | set(new[:1]), {g for g, _ in known["groups"]}
+    ours, groups = made_in | set(new[:1]), {g: set(members) for g, members in known["groups"]}
     _need(here <= ours and (going or made_in <= here), f"the volumes in {uuid} are not the ones made there")
     for group, members in inside["groups"]:
-        _need((group in groups or (new and members)) and set(members) <= ours, f"{uuid} holds another volume group")
-    _need(going or groups <= {g for g, _ in inside["groups"]}, f"a volume group in {uuid} is gone")
+        members, was = set(members), groups.get(group, set())
+        _need(members and (members == was or (going and members <= was) or (changing and was <= members <= ours)),
+              f"{uuid} holds another volume group")
+    _need(going or set(groups) <= {g for g, _ in inside["groups"]}, f"a volume group in {uuid} is gone")
 
 
 def same_mark(record, made, mark):

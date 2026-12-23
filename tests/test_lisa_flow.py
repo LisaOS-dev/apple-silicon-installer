@@ -96,6 +96,18 @@ class Base(unittest.TestCase):
         self.assertEqual([r["uuid"] for r in flow.record.load()["created"]], mac.written)
         self.assertIsNone(flow.record.stopped_at())
 
+    def by_hand(self, mac, flow):
+        """In the instant between macOS making a partition and the record of it
+        nothing proves whose it is: the program changes nothing, names it and
+        the person, who knows, takes it out."""
+        try: flow.going()
+        except Refused as said:
+            self.assertNotIn("diskutil", str(said).replace("Disk Utility", "")); self.assertIn("not yours", said.todo); log = list(mac.log)
+            for act in (flow.resume, flow.undo):
+                with self.assertRaises(Refused): act([])
+            self.assertEqual(mac.log, log); known = {r["uuid"] for r in flow.record.load()["created"] + BEFORE}
+            stray = [r for r in mac.rows if r["uuid"] not in known]; self.assertEqual(len(stray), 1); mac.rows.remove(stray[0]); self.asked += 1
+
 class Install(Base):
     def test_an_install_runs_to_its_end(self):
         mac = FakeMac(); flow = self.flow(mac); flow.install("I", PLAN); self.installed(mac, flow)
@@ -110,18 +122,6 @@ class Install(Base):
 
     def cuts(self):
         probe = FakeMac(); self.flow(probe).install("I", PLAN); return range(probe.acts)
-
-    def by_hand(self, mac, flow):
-        """In the instant between macOS making a partition and the record of it
-        nothing proves whose it is: the program changes nothing, names it and
-        the person, who knows, takes it out."""
-        try: flow.going()
-        except Refused as said:
-            self.assertIn("diskutil eraseVolume free free", said.todo); log = list(mac.log)
-            for act in (flow.resume, flow.undo):
-                with self.assertRaises(Refused): act([])
-            self.assertEqual(mac.log, log); known = {r["uuid"] for r in flow.record.load()["created"] + BEFORE}
-            stray = [r for r in mac.rows if r["uuid"] not in known]; self.assertEqual(len(stray), 1); mac.rows.remove(stray[0]); self.asked += 1
 
     def test_a_cut_anywhere_is_finished(self):
         self.assertGreater(len(self.cuts()), 12)
@@ -248,6 +248,39 @@ class NotOurs(Base):
         for name, place, other in (("create Lisa", 401 * G, "Apple_APFS"), ("create Boot", 404 * G, "Linux Filesystem")):
             size = next(p["size"] for p in PARTS if "create " + p["name"] == name); mac, flow = self.at(name)
             mac.rows.append(row("OTHER", other, place, size)); mac.marks["OTHER"] = "x"; self.left_alone(mac, flow, "OTHER")
+
+    def test_macos_or_recovery_under_another_identity_is_never_named_for_removal(self):
+        for name in ("create Lisa", "create Boot"):
+            for uuid in ("MAC", "REC", "ISC"):
+                mac, flow = self.at(name); mac._row(uuid)["uuid"] = "CHANGED"
+                with self.assertRaises(Unexplained): flow.going()
+                self.left_alone(mac, flow, "CHANGED")
+
+    def test_two_unknown_partitions(self):
+        mac, flow = self.at("create Boot"); mac.rows += [row("A", "Linux Filesystem", 404 * G, G), row("B", "Linux Filesystem", 406 * G, G)]
+        with self.assertRaises(Unexplained): flow.going()
+        self.left_alone(mac, flow, "A")
+
+    def test_a_volume_group_with_other_members(self):
+        for keep in (["V-U1"], ["V-SU1"], ["V-RU1"], ["V-SU1", "V-U1", "V-RU1"], []):
+            mac = FakeMac(); flow = self.flow(mac); flow.install("I", PLAN); mac.startup = "macOS"; mac.stores["U1"]["groups"][0][1] = keep; log = list(mac.log)
+            for act in (flow.start_again, lambda: flow.undo(flow.going())):
+                with self.assertRaises(Unexplained): act()
+            self.assertEqual((mac.log, mac.startup), (log, "macOS")); self.assertFalse(flow.record.load().get("undoing"))
+
+    def test_the_data_volume_may_come_with_a_group_of_its_own(self):
+        class Grouped(FakeMac):
+            def data_volume(self, uuid): self._act("data", lambda: self.stores[uuid]["groups"].append(["G-" + uuid, ["V-" + uuid]]))
+            def add_volume(self, uuid, label, role, beside):
+                def add():
+                    self.stores[uuid]["volumes"].append(["V-" + role + uuid, label])
+                    if beside: self.stores[uuid]["groups"][0][1] = sorted([beside, "V-" + role + uuid])
+                self._act("volume " + role, add)
+        probe = Grouped(); self.flow(probe).install("I", PLAN)
+        for cut in range(probe.acts):
+            mac = Grouped(cut); flow = self.flow(mac)
+            with self.assertRaises(PowerCut): flow.install("I", PLAN)
+            mac.cut = None; self.by_hand(mac, flow); mac.startup = "macOS"; flow.undo(flow.going()); self.assertEqual(mac.table(), BEFORE)
 
     def test_a_same_sized_partition_elsewhere_in_the_gap(self):
         mac, flow = self.at("create Lisa"); mac.rows.append(row("OTHER", "Apple_APFS", 402 * G, G * 5 // 2)); self.left_alone(mac, flow, "OTHER")

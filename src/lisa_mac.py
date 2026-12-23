@@ -107,7 +107,10 @@ class RealMac:
 
     def mark(self, uuid):
         with open(f"/dev/r{self.part(uuid).name}", "rb", buffering=0) as f:
-            return mark(f.read(HEAD))
+            head = f.read(HEAD)
+        if len(head) < HEAD:
+            raise Unexplained(f"{uuid} cannot be read")
+        return mark(head)
 
     def expected(self, created, install):
         """What each partition begins with once Lisa is in it."""
