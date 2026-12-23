@@ -10,7 +10,7 @@ by length and sha256 in the one before it.
 import base64, hashlib, json
 
 REFUSAL = ("The download does not match what the Lisa release authority signed. "
-           "Nothing on this Mac was changed.")
+           "No partitions were changed.")
 DER_PREFIX = bytes.fromhex("302a300506032b6570032100")
 P = 2 ** 255 - 19
 L = 2 ** 252 + 27742317777372353535851937790883648493
