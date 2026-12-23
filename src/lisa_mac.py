@@ -199,17 +199,19 @@ class RealMac:
         return found[0]["DeviceIdentifier"]
 
     @act
-    def data_volume(self, uuid):
-        self.dutil.changeVolumeRole(self._volume(uuid, lambda v: True), "D")
+    def data_volume(self, row, seen, volume):
+        self.dutil.changeVolumeRole(self._volume(row["uuid"], lambda v: True), "D")
 
     @act
-    def add_volume(self, uuid, label, role, beside):
+    def add_volume(self, row, seen, label, role, beside):
+        uuid = row["uuid"]
         ref = self.part(uuid).container["ContainerReference"]
         more = {"groupWith": self._volume(uuid, lambda v: v["APFSVolumeUUID"] == beside)} if beside else {}
         self.dutil.addVolume(ref, label, role=role, **more)
 
     @act
-    def name_volumes(self, uuid, names):
+    def name_volumes(self, row, seen, names):
+        uuid = row["uuid"]
         for volume, name in names.items():
             self.dutil.rename(self._volume(uuid, lambda v: v["APFSVolumeUUID"] == volume), name)
 

@@ -93,9 +93,10 @@ class Flow:
             self.mac.check_kept()
             after = plan["container"]
             for part in plan["parts"]:
-                after = self._create(after, part)
+                made = self._create(after, part)
                 if part["type"] == "Apple_APFS":
-                    self._volumes(after)
+                    self._volumes(made)
+                after = made["uuid"]
             value = self.record.load()
             seen = self._ours(value, self.mac.table())
             will = self.mac.expected(value["created"], value["install"])
@@ -133,7 +134,7 @@ class Flow:
         self.record.step(f"create:{part['name']}", "started")
         self.say(f"Making the {part['name']} partition")
         self.mac.create(after, dict(part, label=label(self.record.load(), part["name"])))
-        return self._made(part, self._new(before, part))["uuid"]
+        return self._made(part, self._new(before, part))
 
     def _made(self, part, new):
         uuid = new["uuid"]
@@ -146,12 +147,14 @@ class Flow:
             self.record.step(f"create:{part['name']}", "done", created=new, marks={uuid: [self.mac.mark(uuid)]})
         return new
 
-    def _volumes(self, uuid):
+    def _volumes(self, row):
         """A startup container's four volumes, each in the record before the
         next one is made; they get their own names last."""
-        data = self.record.load()["inside"][uuid]["volumes"][0][0]
+        uuid = row["uuid"]
+        inside = self.record.load()["inside"][uuid]
+        data = inside["volumes"][0][0]
         self.record.step("volumes", "started")
-        self.mac.data_volume(uuid)
+        self.mac.data_volume(row, inside, data)
         inside = self.mac.inside(uuid)
         same_inside(self.record.load(), dict(uuid=uuid), inside)
         self.record.step("volumes", "done", inside={uuid: inside})
@@ -159,7 +162,7 @@ class Flow:
         for name, role in VOLUMES:
             value = self.record.load()
             self.record.step(f"volume:{name}", "started")
-            self.mac.add_volume(uuid, label(value, name), role, data if role == "S" else None)
+            self.mac.add_volume(row, value["inside"][uuid], label(value, name), role, data if role == "S" else None)
             inside, known = self.mac.inside(uuid), {v for v, _ in value["inside"][uuid]["volumes"]}
             same_inside(self.record.load(), dict(uuid=uuid), inside)
             new = [v for v, _ in inside["volumes"] if v not in known]
@@ -167,7 +170,7 @@ class Flow:
                 raise Unexplained(f"making {name} left {inside}")
             names[new[0]] = name
             self.record.step(f"volume:{name}", "done", inside={uuid: inside})
-        self.mac.name_volumes(uuid, names)
+        self.mac.name_volumes(row, inside, names)
 
     def _new(self, before, part):
         """The one partition that `part` became, in the space macOS gave."""

@@ -64,13 +64,15 @@ class FakeMac:
         if r["type"] == "Apple_APFS": halves[:0] = [lambda: self.stores.pop(gone["uuid"], None), lambda: (r.update(type="Apple_KFS", uuid="K-" + r["uuid"]), self.marks.update({r["uuid"]: "kfs"}))]
         self._act("remove", *halves)
     def inside(self, uuid): return copy.deepcopy(self.stores.get(uuid))
-    def data_volume(self, uuid): self._act("data", lambda: None)
-    def add_volume(self, uuid, label, role, beside):
+    def data_volume(self, row, seen, volume): self._judged(row, seen); self._act("data", lambda: None)
+    def add_volume(self, row, seen, label, role, beside):
+        self._judged(row, seen); uuid = row["uuid"]
         def add():
             s = self.stores[uuid]; s["volumes"].append(["V-" + role + uuid, label])
             if beside: s["groups"].append(["G-" + uuid, sorted([beside, "V-" + role + uuid])])
         self._act("volume " + role, add)
-    def name_volumes(self, uuid, names):
+    def name_volumes(self, row, seen, names):
+        self._judged(row, seen); uuid = row["uuid"]
         def name():
             for v in self.stores[uuid]["volumes"]: v[1] = names[v[0]]
         self._act("names", name)
@@ -274,8 +276,9 @@ class NotOurs(Base):
 
     def test_the_data_volume_may_come_with_a_group_of_its_own(self):
         class Grouped(FakeMac):
-            def data_volume(self, uuid): self._act("data", lambda: self.stores[uuid]["groups"].append(["G-" + uuid, ["V-" + uuid]]))
-            def add_volume(self, uuid, label, role, beside):
+            def data_volume(self, row, seen, volume): uuid = row["uuid"]; self._act("data", lambda: self.stores[uuid]["groups"].append(["G-" + uuid, ["V-" + uuid]]))
+            def add_volume(self, row, seen, label, role, beside):
+                uuid = row["uuid"]
                 def add():
                     self.stores[uuid]["volumes"].append(["V-" + role + uuid, label])
                     if beside: self.stores[uuid]["groups"][0][1] = sorted([beside, "V-" + role + uuid])
