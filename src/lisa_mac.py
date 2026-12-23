@@ -6,7 +6,7 @@ import functools, hashlib, json, os, plistlib, re, subprocess, time, uuid as uui
 
 import lisa_apple
 from lisa_preflight import KEPT_FREE, Refused, Space
-from lisa_record import Unexplained
+from lisa_record import EMPTIED, Unexplained
 
 # What diskutil is asked for, by what it then calls the partition. `%Linux%`
 # and no other spelling: macOS 27.2 answers `%Linux Filesystem%` and the type's
@@ -235,6 +235,11 @@ class RealMac:
         part = self.judged(row, seen)
         if part.container is not None:
             self.dutil.action("apfs", "deleteContainer", part.container["ContainerReference"])
+            # The emptied partition can still show, and go by itself.
+            for _ in range(20):
+                if (EMPTIED, row["offset"]) not in {(p.type, p.offset) for p in self._parts()}:
+                    break
+                time.sleep(0.5)
         else:
             self.dutil.action("eraseVolume", "free", "free", part.name)
 
