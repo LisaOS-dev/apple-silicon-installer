@@ -63,12 +63,12 @@ class FakeMac:
             # partition is still there, grown over the free space after it.
             self.leaves -= 1; self.stores.pop(gone["uuid"])
             r.update(type="Apple_KFS", uuid="K-" + r["uuid"], size=min(x["offset"] for x in self.rows if x["offset"] > r["offset"]) - r["offset"])
-            self.marks[r["uuid"]] = "kfs"
+            self.marks[r["uuid"]] = "empty"
             return self._act("remove")
         halves = [lambda: (self.rows.remove(r), r["type"] == "EFI" and setattr(self, "copy", None))]
         # Measured on macOS 27.2.1 (probe 7): emptied, then for a moment another
         # type under another identity, then gone.
-        if r["type"] == "Apple_APFS": halves[:0] = [lambda: self.stores.pop(gone["uuid"], None), lambda: (r.update(type="Apple_KFS", uuid="K-" + r["uuid"]), self.marks.update({r["uuid"]: "kfs"}))]
+        if r["type"] == "Apple_APFS": halves[:0] = [lambda: self.stores.pop(gone["uuid"], None), lambda: (r.update(type="Apple_KFS", uuid="K-" + r["uuid"]), self.marks.update({r["uuid"]: "empty"}))]
         self._act("remove", *halves)
     def inside(self, uuid): return copy.deepcopy(self.stores.get(uuid))
     def data_volume(self, row, seen, volume): self._judged(row, seen); self._act("data", lambda: None)
@@ -371,6 +371,18 @@ class NotOurs(Base):
             try: flow.undo(flow.going())
             except PowerCut: mac.cut = None; flow.undo(flow.going())
             self.assertEqual(mac.table(), BEFORE)
+
+    def test_somebody_elses_partition_where_ours_was_is_left_alone(self):
+        for size in (4 * G, 94 * G):
+            for cut in range(40):  # to right after ours went, before the record says so
+                mac = FakeMac(); flow = self.flow(mac); flow.install("I", PLAN); mac.startup, mac.cut = "macOS", mac.acts + cut
+                with self.assertRaises(PowerCut): flow.undo(flow.going())
+                if flow.record.stopped_at() == "undo:U1" and len(mac.rows) == len(BEFORE): break
+            mac.cut = None
+            mac.rows.append(row("OTHER", "Apple_KFS", 401 * G, size)); mac.marks["OTHER"] = "ext4 other"
+            rows, log = mac.table(), list(mac.log)
+            with self.assertRaises(Unexplained): flow.undo(flow.going())
+            self.assertEqual((mac.table(), mac.log), (rows, log))
 
     def test_a_partition_that_became_another_kind_during_an_undo(self):
         mac = FakeMac(); flow = self.flow(mac); flow.install("I", PLAN); mac.startup, mac.cut = "macOS", mac.acts
