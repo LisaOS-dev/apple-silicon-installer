@@ -80,6 +80,22 @@ class RealMac:
     def _parts(self):
         """This disk and the containers in it, asked anew. macOS can say it of
         every disk at once, and takes seconds for each other one."""
+        self._seen = self._asked(self._look)
+        return self._seen
+
+    def _asked(self, question):
+        """Its answer. Now and then macOS says nothing of a disk that is there,
+        and says it a moment later (4 of 1071 lists on 27.2.1); a question
+        changes nothing, so it is asked again."""
+        for _ in range(20):
+            try:
+                return question()
+            except (KeyError, subprocess.CalledProcessError) as error:
+                said = error
+                time.sleep(0.5)
+        raise Unexplained(f"macOS says nothing of {self.name}: {said!r}")
+
+    def _look(self):
         d = self.dutil
         d.get_list()
         d.ctnr_by_ref, d.ctnr_by_store = {}, {}
@@ -87,8 +103,7 @@ class RealMac:
         for name, disk in d.disk_parts.items():
             if mine & {s["DeviceIdentifier"] for s in disk.get("APFSPhysicalStores", [])}:
                 d.get_apfs_list(name)
-        self._seen = [p for p in d.get_partitions(self.name) if not p.free]
-        return self._seen
+        return [p for p in d.get_partitions(self.name) if not p.free]
 
     @staticmethod
     def _one(parts, uuid):
@@ -113,7 +128,7 @@ class RealMac:
         """Apple gives its internal disk no identity of its own; its first
         partition's is made with the disk and never remade by an install."""
         parts = self._parts()
-        info = self.dutil.get("info", "-plist", self.name)
+        info = self._asked(lambda: self.dutil.get("info", "-plist", self.name))
         return {"uuid": parts[0].uuid, "size": info["Size"], "model": info["MediaName"]}
 
     def end(self):
@@ -121,8 +136,8 @@ class RealMac:
 
     def space(self, uuid):
         part = self.part(uuid)
-        return Space(size=part.size, free=part.container["CapacityFree"],
-                     smallest=self.dutil.get_resize_limits(part.name)["MinimumSizePreferred"])
+        limits = self._asked(lambda: self.dutil.get_resize_limits(part.name))
+        return Space(size=part.size, free=part.container["CapacityFree"], smallest=limits["MinimumSizePreferred"])
 
     def inside(self, uuid):
         """The container in a partition and its volumes, or None."""
