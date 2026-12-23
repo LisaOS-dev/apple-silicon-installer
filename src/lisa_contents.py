@@ -20,17 +20,19 @@ class Contents(main.InstallerMain):
         self.template, self.package, self.restore = template, package, restore
         self.ins = self.osins = self.part = None
 
-    def _stub(self, mac, created):
-        self.part = mac.part(created[0]["uuid"])
+    def _startup(self, mac, row, seen):
+        """The startup volume, judged right before each use: loading the files
+        and typing a password take as long as they take."""
+        self.part = mac.judged(row, seen[row["uuid"]])
         self.part.label = NAME  # until now it carried the install's own
-        self.ins = stub.StubInstaller(self.sysinfo, self.dutil, self.osinfo)
+        self.ins.check_volume(self.part)  # its volumes were made with it (lisa_flow)
 
     def write(self, mac, created, record, seen):
-        self._stub(mac, created)
+        self.ins = stub.StubInstaller(self.sysinfo, self.dutil, self.osinfo)
         apple = copy.copy(next(i for i in main.IPSW_VERSIONS if i.version == self.restore["version"]))
         apple.url = self.restore["path"]
         self.ins.load_ipsw(apple)
-        self.ins.check_volume(self.part)  # its volumes were made with it (lisa_flow)
+        self._startup(mac, created[0], seen)
         self.ins.install_files(self.cur_os)
 
         self.osins = osinstall.OSInstaller(self.dutil, None, dict(self.template, package=self.package))
@@ -95,13 +97,18 @@ class Contents(main.InstallerMain):
             json.dump({k: record[k] for k in ("install", "created")}, f, indent=1)
 
     def choose_start(self, mac, created, seen):
-        if self.ins is None or self.ins.part is None:
-            self._stub(mac, created)
-            self.ins.check_volume(self.part)
-            self.ins.get_paths()
+        self.ins = self.ins or stub.StubInstaller(self.sysinfo, self.dutil, self.osinfo)
+        self._again = lambda: self._startup(mac, created[0], seen)
+        self._again()
+        self.ins.get_paths()
         self.ins.prepare_for_bless()
         self.bless()
         self.ins.prepare_for_step2()
+
+    def get_admin_credentials(self):
+        """`bless` asks for the password and then acts at once."""
+        super().get_admin_credentials()
+        self._again()
 
     def last_step(self):
         """The hold of the power button, which only the person can do."""
