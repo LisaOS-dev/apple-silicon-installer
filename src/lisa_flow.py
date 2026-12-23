@@ -75,8 +75,10 @@ class Flow:
             is_now = seen[here["uuid"]] = self.mac.identity(here)
             if here["type"] == "Apple_APFS":
                 same_inside(value, made, is_now)
-            elif made["type"] != "Apple_APFS":  # an emptied container's place holds nothing to judge
+            elif made["type"] != "Apple_APFS":
                 same_mark(value, made, is_now)
+            elif is_now != "empty":  # macOS blanks what it empties (rehearsal 10); this is somebody's
+                raise Unexplained(f"{here['uuid']} is where {made['uuid']} was made and begins with {is_now}")
         return seen
 
     def _last_look(self, plan):
