@@ -16,7 +16,6 @@ FIELDS = ("uuid", "type", "offset", "size")
 APPLE_ONLY = ("Apple_APFS_ISC", "Apple_APFS_Recovery")
 
 EMPTIED = "Apple_KFS"
-STUB_VOLUMES = ("Lisa", "Lisa - Data", "Preboot", "Recovery")
 
 class Unexplained(Exception):
     """The disk is not as the record says; nothing further is done to it."""
@@ -108,25 +107,39 @@ def still_here(record, made, now):
     return None
 
 
+def label(record, name):
+    """What the installer calls something until the record holds its identity:
+    no other install, and nobody by accident, gives it this name."""
+    return f"{name} {record['install'][:8]}"
+
+
 def same_inside(record, made, inside):
     """Raise Unexplained unless the container in `made` is the one this
     install made there, holding what it put in and nothing else."""
     uuid = made["uuid"]
-    _need(uuid in record.get("inside", {}), f"the record does not say what is in {uuid}")
-    known, going = record["inside"][uuid], begun(record, uuid)
+    known, going = record.get("inside", {}).get(uuid), begun(record, uuid)
+    _need(known is not None, f"the record does not say what is in {uuid}")
     if inside is None:
-        return _need(known is None or going, f"the container in {uuid} is gone")
-    _need(known is not None and inside["container"] == known["container"] and inside["stores"] == known["stores"],
-          f"{uuid} holds another container")
-    here, made_in = {v for v, _ in inside["volumes"]}, {v for v, _ in known["volumes"]}
-    steps = [s for s in record["steps"] if s[0] == "write" or s[0].startswith("create:")]
-    if steps and steps[-1] == ["write", "started"]:  # stopped while its volumes were being made
-        strange = [n for v, n in inside["volumes"] if v not in made_in and n not in STUB_VOLUMES]
-        _need(not strange and len(here) <= len(STUB_VOLUMES), f"{uuid} holds {strange}")
-    else:
-        groups, own = set(inside["groups"]), set(known["groups"])
-        _need((here <= made_in and groups <= own) if going else (here == made_in and groups == own),
-              f"the volumes in {uuid} are not the ones made there")
+        return _need(going, f"the container in {uuid} is gone")
+    _need((inside["container"], inside["stores"]) == (known["container"], known["stores"]), f"{uuid} holds another container")
+    made_in, here = {v for v, _ in known["volumes"]}, {v for v, _ in inside["volumes"]}
+    # A volume made right before a stop is not in the record; its name says whose it is.
+    steps = [s for s in record["steps"] if not s[0].startswith("undo:")]
+    at = steps[-1] if steps else ["", ""]
+    making = label(record, at[0][7:]) if at[0].startswith("volume:") and at[1] == "started" else None
+    new = [v for v, name in inside["volumes"] if v not in made_in and making and name == making]
+    ours, groups = made_in | set(new[:1]), {g for g, _ in known["groups"]}
+    _need(here <= ours and (going or made_in <= here), f"the volumes in {uuid} are not the ones made there")
+    for group, members in inside["groups"]:
+        _need((group in groups or (new and members)) and set(members) <= ours, f"{uuid} holds another volume group")
+    _need(going or groups <= {g for g, _ in inside["groups"]}, f"a volume group in {uuid} is gone")
+
+
+def same_mark(record, made, mark):
+    """Raise Unexplained unless what a partition begins with is what was there
+    when it was made, or what this install writes into it."""
+    allowed = record.get("marks", {}).get(made["uuid"], [])
+    _need(mark in allowed or (mark == "empty" and begun(record, made["uuid"])), f"{made['uuid']} begins with {mark}, not {allowed}")
 
 
 def undo_plan(record, now, disk, efi_copy=None):
@@ -225,7 +238,7 @@ class Record:
             os.mkdir(self.directory, 0o700)
         self._save(dict(install=install, disk=disk, before=before, container=container, plan=plan or {}, created=[], steps=[]))
 
-    def step(self, name, state, created=None, removed=None, inside=None):
+    def step(self, name, state, created=None, removed=None, inside=None, marks=None):
         value = self.load()
         last = value["steps"][-1] if value["steps"] else None
         _need(state == "started" or (state == "done" and last == [name, "started"]), f"{name} was never started")
@@ -234,6 +247,8 @@ class Record:
             value["created"].append({k: created[k] for k in FIELDS})
         if inside is not None:
             value["inside"] = dict(value.get("inside", {}), **inside)
+        if marks is not None:
+            value["marks"] = dict(value.get("marks", {}), **marks)
         if removed:
             value["gone"] = value.get("gone", []) + [r for r in value["created"] if r["uuid"] == removed]
             value["created"] = [r for r in value["created"] if r["uuid"] != removed]

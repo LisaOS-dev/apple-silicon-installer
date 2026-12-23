@@ -12,6 +12,10 @@ nothing. It prints the two values scripts/install-mac.sh is published with.
 import argparse, gzip, hashlib, io, os, pathlib, re, subprocess, sys, tarfile, urllib.request, zipfile
 
 HERE = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(HERE / "src"))
+from lisa_release import LINEAGE
+from lisa_signed import NotSigned, trusted_root
+
 PARTS = (
     ("python", "https://www.python.org/ftp/python/3.13.17/python-3.13.17-macos11.pkg",
      "3053592af66128269efab37fe7851a4894920b27c442aeec99ce4d34d17c07e3"),
@@ -90,7 +94,13 @@ def contents(args):
         if path.is_file() and "__pycache__" not in path.parts and path.suffix != ".pyc":
             base = HERE if "asahi_firmware" in path.relative_to(HERE).parts else HERE / "src"
             add(str(path.relative_to(base)), path.stat().st_mode | 0o644, path.read_bytes())
-    add("trusted-root.json", 0o644, args.root.read_bytes())
+    root = args.root.read_bytes()
+    try:
+        trusted_root(root, LINEAGE)
+    except NotSigned as error:
+        sys.exit(f"{args.root}: {error.detail}")
+    add("trusted-root.json", 0o644, root)
+    add("LICENSE", 0o644, (HERE / "LICENSE").read_bytes())
     add("boot/m1n1.bin", 0o644, args.stage1.read_bytes())
     add("logo.icns", 0o644, args.logo.read_bytes())
     add("version.tag", 0o644, (args.version + "\n").encode())

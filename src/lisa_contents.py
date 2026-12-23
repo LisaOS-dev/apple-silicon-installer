@@ -5,6 +5,7 @@ import copy, json, os, shutil, subprocess, unicodedata, zipfile
 
 import asahi_firmware.core
 import main, osinstall, stub
+from lisa_mac import HEAD, mark
 
 NAME = "Lisa"
 
@@ -28,8 +29,7 @@ class Contents(main.InstallerMain):
         apple = copy.copy(next(i for i in main.IPSW_VERSIONS if i.version == self.restore["version"]))
         apple.url = self.restore["path"]
         self.ins.load_ipsw(apple)
-        self.ins.prepare_volume(self.part)
-        self.ins.check_volume()
+        self.ins.check_volume(self.part)  # its volumes were made with it (lisa_flow)
         self.ins.install_files(self.cur_os)
 
         self.osins = osinstall.OSInstaller(self.dutil, None, dict(self.template, package=self.package))
@@ -39,7 +39,7 @@ class Contents(main.InstallerMain):
             if part["type"] == "EFI":
                 self.osins.efi_part = info
             if part.get("format") == "fat":
-                self._fat(part, info)
+                self._fat(part, info, self.volume_id(part, record["install"]))
         firmware = asahi_firmware.core.FWPackage(self._empty("vendorfw"))
         self.ins.collect_firmware(firmware)
         firmware.close()
@@ -58,10 +58,26 @@ class Contents(main.InstallerMain):
         return folder
 
     @staticmethod
-    def _fat(part, info):
+    def volume_id(part, install):
+        """The FAT number: the package's, or one of this install's own."""
+        return int(part["volume_id"], 0) if "volume_id" in part else int(install.replace("-", "")[:8], 16)
+
+    def marks(self, created, install):
+        """What each partition begins with once `write` has filled it."""
+        found = {}
+        with zipfile.ZipFile(self.package) as kept:
+            for part, row in zip(self.template["partitions"], created[1:], strict=True):
+                if part.get("format") == "fat":
+                    found[row["uuid"]] = f"fat {self.volume_id(part, install):08x}"
+                else:
+                    with kept.open(part["image"]) as image:
+                        found[row["uuid"]] = mark(image.read(HEAD))
+        return found
+
+    @staticmethod
+    def _fat(part, info, number):
         label = unicodedata.normalize("NFKD", part["name"]).encode("ascii", "ignore").decode()[:11]
-        volume = ["-I", part["volume_id"]] if "volume_id" in part else []
-        subprocess.run(["newfs_msdos", "-F", "32", "-v", label, *volume, f"/dev/r{info.name}"],
+        subprocess.run(["newfs_msdos", "-F", "32", "-v", label, "-I", str(number), f"/dev/r{info.name}"],
                        check=True, stdout=subprocess.PIPE)
 
     def _copy_of_the_record(self, record):

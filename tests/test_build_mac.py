@@ -25,5 +25,15 @@ class Build(unittest.TestCase):
         self.assertEqual(raw, build_mac.archive(dict(reversed(files.items()))))
         with tarfile.open(fileobj=io.BytesIO(raw)) as t: self.assertEqual([(m.name, m.issym(), m.uid) for m in t], [("a", True, 0), ("b", False, 0)])
 
+class Root(unittest.TestCase):
+    def test_a_wrong_root_is_never_carried(self):
+        import types
+        real = pathlib.Path(__file__).parent / "data"; roots = sorted(real.glob("*root*")); self.assertTrue(roots)
+        with tempfile.TemporaryDirectory() as d:
+            other = pathlib.Path(d) / "root.json"
+            for raw in (b"{}", roots[0].read_bytes()[:-20]):
+                other.write_bytes(raw)
+                with self.assertRaises(SystemExit): build_mac.contents(types.SimpleNamespace(root=other))
+
 if __name__ == "__main__":
     unittest.main()

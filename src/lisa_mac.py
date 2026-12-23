@@ -2,7 +2,7 @@
 """The Mac itself: what it says and what is done to it
 (docs /system/install, M1 Macs). Every act finds its partition by its own
 identity at that moment; a name like disk0s4 is never kept."""
-import json, os, plistlib, re, subprocess, time
+import hashlib, json, os, plistlib, re, subprocess, time, uuid as uuids
 
 import lisa_apple
 from lisa_preflight import KEPT_FREE, Refused, Space
@@ -12,6 +12,21 @@ from lisa_record import Unexplained
 # and no other spelling: macOS 27.2 answers `%Linux Filesystem%` and the type's
 # own number with an extra Apple_Boot partition taken out of the space.
 ASKED = {"Apple_APFS": None, "EFI": "%EFI%", "Linux Filesystem": "%Linux%"}
+
+
+HEAD = 1 << 17
+
+
+def mark(head):
+    """What a partition begins with: its filesystem's own number, or a digest
+    of its first 128 KiB."""
+    if head[1080:1082] == b"\x53\xef":
+        return f"ext4 {uuids.UUID(bytes=head[1128:1144])}"
+    if head[65600:65608] == b"_BHRfS_M":
+        return f"btrfs {uuids.UUID(bytes=head[65568:65584])}"
+    if head[510:512] == b"\x55\xaa" and head[82:87] == b"FAT32":
+        return f"fat {int.from_bytes(head[67:71], 'little'):08x}"
+    return "empty" if not any(head) else "other " + hashlib.sha256(head).hexdigest()
 
 
 def run(*args, **kw):
@@ -81,9 +96,22 @@ class RealMac:
     def inside(self, uuid):
         """The container in a partition and its volumes, or None."""
         c = self.part(uuid).container
+        ids = {v["DeviceIdentifier"]: v["APFSVolumeUUID"] for v in c["Volumes"]} if c else {}
         return c and dict(container=c["APFSContainerUUID"], stores=sorted(s["DiskUUID"] for s in c["PhysicalStores"]),
-                          groups=sorted(g["APFSVolumeGroupUUID"] for g in c["VolumeGroups"]),
+                          groups=sorted([g["APFSVolumeGroupUUID"], sorted(ids.get(v["DeviceIdentifier"], "?") for v in g["Volumes"])]
+                                        for g in c["VolumeGroups"]),
                           volumes=sorted([v["APFSVolumeUUID"], v["Name"]] for v in c["Volumes"]))
+
+    def name_of(self, uuid):
+        return self.part(uuid).name
+
+    def mark(self, uuid):
+        with open(f"/dev/r{self.part(uuid).name}", "rb", buffering=0) as f:
+            return mark(f.read(HEAD))
+
+    def expected(self, created, install):
+        """What each partition begins with once Lisa is in it."""
+        return self.contents.marks(created, install)
 
     # -- the last looks ---------------------------------------------------
 
@@ -115,6 +143,24 @@ class RealMac:
         kind = ASKED[part["type"]]
         how = ("apfs", part["label"]) if kind is None else (kind, "%noformat%")
         self.dutil.action("addPartition", self.part(after).name, *how, str(part["size"]))
+
+    def _volume(self, uuid, wanted):
+        found = [v for v in self.part(uuid).container["Volumes"] if wanted(v)]
+        if len(found) != 1:
+            raise Unexplained(f"{len(found)} such volumes in {uuid}")
+        return found[0]["DeviceIdentifier"]
+
+    def data_volume(self, uuid):
+        self.dutil.changeVolumeRole(self._volume(uuid, lambda v: True), "D")
+
+    def add_volume(self, uuid, label, role, beside):
+        ref = self.part(uuid).container["ContainerReference"]
+        more = {"groupWith": self._volume(uuid, lambda v: v["APFSVolumeUUID"] == beside)} if beside else {}
+        self.dutil.addVolume(ref, label, role=role, **more)
+
+    def name_volumes(self, uuid, names):
+        for volume, name in names.items():
+            self.dutil.rename(self._volume(uuid, lambda v: v["APFSVolumeUUID"] == volume), name)
 
     def remove(self, row):
         part = self.part(row["uuid"])

@@ -167,9 +167,10 @@ class Program:
             value = flow.ready()
             self.here()
             if ["start", "done"] in value["steps"]:
+                flow.whole()
                 self.person.say("Lisa is already installed on this Mac. Its last step can be done again.")
-                self.files(value["plan"]["package"], value["plan"]["base"])
                 if self.person.yes("Set this Mac to start Lisa again?"):
+                    self.files(value["plan"]["package"], value["plan"]["base"])
                     flow.start_again()
                     self.mac.contents.last_step()
                 return

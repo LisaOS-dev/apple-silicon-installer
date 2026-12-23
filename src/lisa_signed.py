@@ -24,7 +24,7 @@ class NotSigned(Exception):
 
 
 def canonical(value):
-    return (json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n").encode()
+    return (json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False) + "\n").encode()
 
 
 def _x(y, sign):
@@ -197,15 +197,23 @@ def _named(parent, name, read):
     return raw, version
 
 
+def trusted_root(raw, lineage):
+    """The root an installer carries: signed by itself and for this lineage."""
+    trusted, signatures = _envelope(raw, "root", "the trusted root")
+    _policy(trusted, "the trusted root")
+    _signed_by(trusted, "root", trusted, signatures, "the trusted root")
+    for key, value in zip(("channels", "architectures", "editions"), lineage):
+        _need(value in trusted[key], f"the trusted root is not for {value}")
+    return trusted
+
+
 def verify_release(root, read, lineage, now):
     """The signed targets body of `lineage` (channel, architecture, edition).
 
     `root` is the trusted root's bytes, `read(name)` gives a metadata file's
     bytes or None, `now` is the time in seconds. Anything wrong is NotSigned.
     """
-    trusted, signatures = _envelope(root, "root", "the trusted root")
-    _policy(trusted, "the trusted root")
-    _signed_by(trusted, "root", trusted, signatures, "the trusted root")
+    trusted = trusted_root(root, lineage)
     while True:
         name = f"root.{trusted['version'] + 1}.json"
         raw = read(name)

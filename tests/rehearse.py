@@ -7,9 +7,10 @@ script makes, never on a Mac's disk (docs /system/install, M1 Macs, The proof).
 
 It ends the program before and after every act and in the middle of the long
 ones, starts it again to finish or to undo, and compares the partition table.
-The startup volumes are made as an install makes them and stay empty.
+The startup volumes are made as an install makes them and stay empty; each
+other partition gets only what tells its filesystem from another.
 """
-import json, os, pathlib, signal, subprocess, sys, threading, time
+import json, os, pathlib, re, signal, subprocess, sys, threading, uuid, zipfile
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "src"))
 import diskutil
 from lisa_flow import Flow
@@ -46,27 +47,52 @@ class Rehearsal(RealMac):
     def grow(self, *a): self._act(lambda: RealMac.shrink(self, *a))
     def create(self, *a): self._act(lambda: RealMac.create(self, *a))
     def remove(self, *a): self._act(lambda: RealMac.remove(self, *a))
-    def write(self, created, record): self._act(lambda: self._volumes(created))
-    def _volumes(self, created):
-        """Upstream's own volumes for a startup container; no file in them."""
-        import stub
-        part = self.part(created[0]["uuid"]); part.label = "Lisa"
-        ins = stub.StubInstaller.__new__(stub.StubInstaller); ins.dutil = self.dutil
-        ins.prepare_volume(part)
+    def data_volume(self, *a): self._act(lambda: RealMac.data_volume(self, *a))
+    def add_volume(self, *a): self._act(lambda: RealMac.add_volume(self, *a))
+    def name_volumes(self, *a): self._act(lambda: RealMac.name_volumes(self, *a))
+    def write(self, created, record): self._act(lambda: self._fill(created, record))
+    def _fill(self, created, record):
+        """What tells each filesystem from another, as an install writes it."""
+        c = self.contents
+        with zipfile.ZipFile(c.package) as kept:
+            for part, row in zip(c.template["partitions"], created[1:]):
+                info = self.part(row["uuid"])
+                if part.get("format"):
+                    c._fat(part, info, c.volume_id(part, record["install"]))
+                else:
+                    with open(f"/dev/r{info.name}", "r+b", buffering=0) as f:
+                        f.write(kept.read(part["image"]))
     def choose_start(self, created): self._act(lambda: None)
     def macos_is_startup(self): return True
     def check_room(self, uuid, size): assert self.space(uuid).smallest <= size
 
 
+def contents(folder):
+    """The installer's own reader of a package, on one with two small images."""
+    from lisa_contents import Contents
+    path = os.path.join(folder, "package.zip")
+    if not os.path.exists(path):
+        boot, root = bytearray(1 << 20), bytearray(1 << 20)
+        boot[1080:1082], boot[1128:1144] = b"\x53\xef", uuid.uuid4().bytes
+        root[65600:65608], root[65568:65584] = b"_BHRfS_M", uuid.uuid4().bytes
+        with zipfile.ZipFile(path, "w") as z:
+            z.writestr("boot.img", bytes(boot))
+            z.writestr("root.img", bytes(root))
+    template = {"partitions": [dict(name="EFI", type="EFI", format="fat"), dict(name="Boot", image="boot.img"), dict(name="Root", image="root.img")]}
+    made = Contents.__new__(Contents)
+    made.template, made.package = template, path
+    return made
+
+
 def child(name, folder, what, cut, during):
-    mac = Rehearsal(diskutil.DiskUtil(), name)
+    mac = Rehearsal(diskutil.DiskUtil(), name, contents=contents(folder))
     mac.cut, mac.during = (None if cut == "-" else int(cut)), during == "during"
     flow = Flow(mac, Record(os.path.join(folder, "record"), owner=os.getuid()))
     if what == "install":
         now = mac.table()
         macos = max((r for r in now if r["type"] == "Apple_APFS"), key=lambda r: r["size"])
         size = (macos["size"] - sum(p["size"] for p in PARTS) - 5 * MIB) // MIB * MIB
-        flow.install("rehearsal", dict(container=macos["uuid"], size=size, parts=PARTS, seen=now))
+        flow.install(str(uuid.uuid4()), dict(container=macos["uuid"], size=size, parts=PARTS, seen=now))
     else:
         getattr(flow, what)(flow.going())
     print("ACTS", mac.acts)
@@ -76,6 +102,24 @@ def start(name, folder, what, cut="-", during="-"):
     p = subprocess.run([sys.executable, __file__, "--child", name, folder, what, str(cut), during],
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
     return p.returncode, p.stdout.decode()
+
+
+def by_hand(name, folder, said):
+    """In the instant between macOS making a partition and the record of it
+    the program asks the person to remove it; here the script does that, by
+    the very words it was told."""
+    found = re.search(r"diskutil eraseVolume free free (disk\d+s\d+)", said)
+    if found and found.group(1).startswith(name + "s"):
+        subprocess.run(["diskutil", "eraseVolume", "free", "free", found.group(1)], check=True, stdout=subprocess.DEVNULL)
+        return found.group(1)
+
+
+def again(name, folder, what):
+    code, said = start(name, folder, what)
+    if code and (removed := by_hand(name, folder, said)):
+        code, said = start(name, folder, what)
+        print("  told to remove", removed, "by hand", flush=True)
+    return code, said
 
 
 def main(folder):
@@ -104,15 +148,16 @@ def main(folder):
         code, said = start(name, folder, "undo")
         expect("undo", code == 0 and mac.table() == before, said)
         if wrong: return wrong
-        points = [(c, "-") for c in range(acts)] + [(c, "during") for c in range(0, 10, 2)]
+        points = [(c, "-") for c in range(acts)] + [(c, "during") for c in range(0, 2 * acts, 2) if c < acts]
         for i, (cut, during) in enumerate(points):
             code, _ = start(name, folder, "install", cut, during)
             if i % 2:
-                again, said = start(name, folder, "resume")
-                expect(f"stopped {during} at {cut} ({code}), finished", again == 0 and installed() == shape, said)
-            code, _ = start(name, folder, "undo", (i * 3) % 10, "during" if i % 3 == 0 else "-")
-            again, said = start(name, folder, "undo") if os.path.exists(os.path.join(folder, "record", "install.json")) else (code, "")
-            expect(f"stopped {during} at {cut}, undone after a stopped undo ({code})", again == 0 and mac.table() == before, said)
+                ended, said = again(name, folder, "resume")
+                expect(f"stopped {during} at {cut} ({code}), finished", ended == 0 and installed() == shape, said)
+            code, said = start(name, folder, "undo", (i * 3) % 10, "during" if i % 3 == 0 else "-")
+            by_hand(name, folder, said)
+            ended, said = again(name, folder, "undo") if os.path.exists(os.path.join(folder, "record", "install.json")) else (code, "")
+            expect(f"stopped {during} at {cut}, undone after a stopped undo ({code})", ended == 0 and mac.table() == before, said)
             if wrong: return wrong
         return wrong
     finally:

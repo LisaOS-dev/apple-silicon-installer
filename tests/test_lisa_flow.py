@@ -71,8 +71,9 @@ class FakeMac:
         def name():
             for v in self.stores[uuid]["volumes"]: v[1] = names[v[0]]
         self._act("names", name)
+    def name_of(self, uuid): return "disk0s9"
     def mark(self, uuid): return self.marks[uuid]
-    def expected(self, created, install): return {r["uuid"]: "new " + r["name"] if "name" in r else "new" for r in created if r["type"] != "Apple_APFS"}
+    def expected(self, created, install): return {r["uuid"]: "new" for r in created if r["type"] != "Apple_APFS"}
     def write(self, created, record):
         def half():
             self.written = None; self.copy = copy.deepcopy(record)
@@ -129,7 +130,7 @@ class Install(Base):
                 mac = FakeMac(cut); flow = self.flow(mac)
                 with self.assertRaises(PowerCut): flow.install("I", PLAN)
                 mac.cut = None; flow = self.flow(mac, fresh=False); self.by_hand(mac, flow); flow.resume(flow.going()); self.installed(mac, flow)
-        self.assertEqual(self.asked, 5)  # one instant for each partition, and the container before its volume
+        self.assertEqual(self.asked, 4)  # one instant for each partition; a container with its first volume says whose it is
 
     def test_a_second_cut_while_finishing_is_finished_or_undone(self):
         for cut in self.cuts():
@@ -277,11 +278,9 @@ class NotOurs(Base):
             self.assertEqual(mac.log, [])
 
     def test_what_is_shown_is_what_is_there(self):
-        mac = FakeMac(); flow = self.flow(mac); flow.install("I", PLAN); mac.startup = "macOS"; seen = []
-        for _ in range(60):
-            mac.cut = mac.acts + 1
-            try: flow.undo(flow.going())
-            except PowerCut: pass
+        for n in range(60):
+            mac = FakeMac(); flow = self.flow(mac); flow.install("I", PLAN); mac.startup, mac.cut = "macOS", mac.acts + n
+            with self.assertRaises(PowerCut): flow.undo(flow.going())
             mac.cut = None
             if any(r["type"] == "Apple_KFS" for r in mac.rows): break
         self.assertEqual([r["uuid"] for r in flow.going()], ["K-U1"])
