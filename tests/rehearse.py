@@ -3,12 +3,13 @@
 """The install and the undo by macOS's own diskutil, on a disk image this
 script makes, never on a Mac's disk (docs /system/install, M1 Macs, The proof).
 
-    python3 tests/rehearse.py <empty folder>
+    python3 tests/rehearse.py <empty folder> [<part>/<of>]
 
 It ends the program before and after every act and in the middle of the long
 ones, starts it again to finish or to undo, and compares the partition table.
 The startup volumes are made as an install makes them and stay empty; each
-other partition gets only what tells its filesystem from another.
+other partition gets only what tells its filesystem from another. The stops can be shared
+between runs, 1/3, 2/3 and 3/3, each on an image of its own.
 """
 import json, os, pathlib, signal, subprocess, sys, threading, uuid, zipfile
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "src"))
@@ -133,7 +134,7 @@ def again(name, folder, what, before):
     return code, said
 
 
-def main(folder):
+def main(folder, share="1/1"):
     if os.listdir(folder): raise SystemExit("give an empty folder")
     image = os.path.join(folder, "rehearsal.sparseimage")
     subprocess.run(["hdiutil", "create", "-size", "80g", "-type", "SPARSE", "-layout", "NONE", "-o", image], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -160,7 +161,10 @@ def main(folder):
         expect("undo", code == 0 and mac.table() == before, said)
         if wrong: return wrong
         points = [(c, "-") for c in range(acts)] + [(c, "during") for c in range(0, 2 * acts, 2) if c < acts]
+        mine, of = map(int, share.split("/"))
         for i, (cut, during) in enumerate(points):
+            if i % of != mine - 1:
+                continue
             code, _ = start(name, folder, "install", cut, during)
             if i % 2:
                 ended, said = again(name, folder, "resume", before)
@@ -179,6 +183,6 @@ if __name__ == "__main__":
     if sys.argv[1:2] == ["--child"]:
         child(*sys.argv[2:])
     else:
-        bad = main(os.path.abspath(sys.argv[1]))
-        print("REHEARSAL-FAIL" if bad else "REHEARSAL-PASS")
+        bad = main(os.path.abspath(sys.argv[1]), *sys.argv[2:3])
+        print("REHEARSAL-FAIL" if bad else "REHEARSAL-PASS", *sys.argv[2:3])
         sys.exit(bool(bad))
