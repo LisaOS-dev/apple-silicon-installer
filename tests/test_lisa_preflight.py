@@ -69,8 +69,10 @@ class Room(unittest.TestCase):
 
     def test_macos_keeps_its_38_gb_beside_the_downloads(self):
         # 100 used + 38 kept + 6 downloaded = 144 at the least
-        self.assertEqual(shrink(self.MAC, 30 * GB, 6 * GB), 220 * GB)
-        self.assertEqual(shrink(self.MAC, 30 * GB, 6 * GB, wanted=106 * GB), 144 * GB)
+        mib = 1 << 20
+        self.assertEqual(shrink(self.MAC, 30 * GB, 6 * GB), 220 * GB // mib * mib)
+        # All that can be given: macOS's part is rounded up, never down.
+        self.assertEqual(shrink(self.MAC, 30 * GB, 6 * GB, wanted=106 * GB), -(-144 * GB // mib) * mib)
         for wanted in (106 * GB + 1048576, 29 * GB):
             with self.subTest(wanted), self.assertRaises(Refused): shrink(self.MAC, 30 * GB, 6 * GB, wanted=wanted)
 
