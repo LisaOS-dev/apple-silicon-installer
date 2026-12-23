@@ -76,8 +76,15 @@ class Undo(unittest.TestCase):
         steps = [[f"undo:{r['uuid']}", "started"] for r in MADE]
         self.assertEqual(undo_plan(record(steps=steps), half, DISK), [out])
         self.refused(record(steps=[s for s in steps if s[0] != "undo:STUB"]), half, DISK)
-        for other in (dict(out, type="Apple_HFS"), dict(out, offset=out["offset"] + 4096), dict(out, size=out["size"] - 4096)):
-            self.refused(record(steps=steps), [ISC, MAC, other, REC], DISK)
+        # Left behind, it can have grown over what was free after it (rehearsal 10).
+        alone = record(created=[STUB], steps=steps)
+        space = next(r for r in record()["before"] if r["uuid"] == MAC["uuid"])
+        end = space["offset"] + space["size"]
+        grown = dict(out, size=end - out["offset"])
+        self.assertEqual(undo_plan(alone, [ISC, MAC, grown, REC], DISK), [grown])
+        self.refused(record(steps=steps[:1] + steps[-1:]), [ISC, MAC, grown, REC], DISK)
+        for other in (dict(out, type="Apple_HFS"), dict(out, offset=out["offset"] + 4096), dict(out, size=out["size"] - 4096), dict(grown, size=grown["size"] + 4096)):
+            self.refused(alone, [ISC, MAC, other, REC], DISK)
         self.refused(record(steps=steps), [ISC, MAC, dict(ROOT, type="Apple_KFS", uuid="NEW"), REC], DISK)
         self.refused(record(steps=steps), [ISC, MAC, dict(ROOT, type="Apple_APFS"), REC], DISK)
 

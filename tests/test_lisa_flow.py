@@ -21,7 +21,7 @@ class FakeMac:
         self.rows, self.cut, self.acts, self.made = copy.deepcopy(BEFORE), cut, 0, 0
         self.startup, self.healthy, self.files, self.room = "macOS", True, True, True
         self.written, self.copy, self.booter, self.grows, self.log = None, None, False, True, []
-        self.stores, self.marks = {}, {}
+        self.stores, self.marks, self.leaves = {}, {}, 0
 
     def _act(self, name, *halves):
         self.log.append(name)
@@ -58,6 +58,13 @@ class FakeMac:
         if self.identity(row) != seen: raise Unexplained(f"{row['uuid']} is not what was judged")
     def remove(self, gone, seen):
         self._judged(gone, seen); r = self._row(gone["uuid"])
+        if self.leaves and r["type"] == "Apple_APFS":
+            # Measured in rehearsal 10: diskutil ends well and the emptied
+            # partition is still there, grown over the free space after it.
+            self.leaves -= 1; self.stores.pop(gone["uuid"])
+            r.update(type="Apple_KFS", uuid="K-" + r["uuid"], size=min(x["offset"] for x in self.rows if x["offset"] > r["offset"]) - r["offset"])
+            self.marks[r["uuid"]] = "kfs"
+            return self._act("remove")
         halves = [lambda: (self.rows.remove(r), r["type"] == "EFI" and setattr(self, "copy", None))]
         # Measured on macOS 27.2.1 (probe 7): emptied, then for a moment another
         # type under another identity, then gone.
@@ -356,6 +363,14 @@ class NotOurs(Base):
         for act in (flow.resume, flow.undo):
             with self.assertRaises(Unexplained): act([])
         self.assertEqual(mac.table(), rows); flow.undo(flow.going()); self.assertEqual(mac.table(), BEFORE)
+
+    def test_an_emptied_partition_macos_leaves_behind_goes_too(self):
+        for cut in [None, *range(16)]:
+            mac = FakeMac(); flow = self.flow(mac); flow.install("I", PLAN); mac.startup, mac.leaves = "macOS", 1
+            mac.cut = None if cut is None else mac.acts + cut
+            try: flow.undo(flow.going())
+            except PowerCut: mac.cut = None; flow.undo(flow.going())
+            self.assertEqual(mac.table(), BEFORE)
 
     def test_a_partition_that_became_another_kind_during_an_undo(self):
         mac = FakeMac(); flow = self.flow(mac); flow.install("I", PLAN); mac.startup, mac.cut = "macOS", mac.acts
