@@ -68,6 +68,13 @@ class Undo(unittest.TestCase):
                          ["BOOT", "EFI", "STUB"])
         self.assertEqual(undo_plan(record(steps=[[f"undo:{r['uuid']}", "started"] for r in MADE]), [ISC, MAC, REC], DISK), [])
 
+    def test_a_container_stopped_halfway_out_is_still_ours(self):
+        # diskutil changes a container's type before it takes the partition out (measured on macOS 27.2).
+        half = [ISC, MAC, dict(STUB, type="Apple_HFS"), REC]
+        steps = [[f"undo:{r['uuid']}", "started"] for r in MADE]
+        self.assertEqual(undo_plan(record(steps=steps), half, DISK), [dict(STUB, type="Apple_HFS")])
+        self.refused(record(steps=[s for s in steps if s[0] != "undo:STUB"]), half, DISK)
+
     def test_a_partition_gone_without_a_word_of_it_stops_it(self):
         self.refused(record(), [r for r in AFTER if r != ROOT], DISK)
 
