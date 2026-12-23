@@ -51,7 +51,7 @@ class FakeMac:
         if self.booter: self.rows.append(row(f"B{self.made}", "Apple_Boot", new["offset"] + new["size"], 134217728))
     def remove(self, gone):
         r = self._row(gone["uuid"])
-        halves = [lambda: self.rows.remove(r)]
+        halves = [lambda: (self.rows.remove(r), r["type"] == "EFI" and setattr(self, "copy", None))]
         if r["type"] == "Apple_APFS": halves.insert(0, lambda: r.update(type="Apple_HFS"))
         self._act("remove", *halves)
     def write(self, created, record):
@@ -96,6 +96,25 @@ class Install(Base):
                 mac = FakeMac(cut); flow = self.flow(mac)
                 with self.assertRaises(PowerCut): flow.install("I", PLAN)
                 mac.cut = None; flow = self.flow(mac, fresh=False); flow.resume(); self.installed(mac, flow)
+
+    def test_a_second_cut_while_finishing_is_finished_or_undone(self):
+        for cut in self.cuts():
+            for undone in (False, True):
+                again = 0
+                while True:
+                    mac = FakeMac(cut); flow = self.flow(mac)
+                    with self.assertRaises(PowerCut): flow.install("I", PLAN)
+                    mac.cut = mac.acts + again
+                    with self.subTest(cut=cut, again=again, undone=undone):
+                        try: flow.resume(); ended = True
+                        except PowerCut: ended = False
+                        mac.cut = None; flow = self.flow(mac, fresh=False)
+                        if undone:
+                            mac.startup = "macOS"; flow.undo(); self.assertEqual(mac.table(), BEFORE)
+                        else:
+                            flow.resume(); self.installed(mac, flow)
+                    if ended: break
+                    again += 1
 
     def test_a_cut_anywhere_is_undone_and_the_undo_survives_its_own_cut(self):
         for cut in self.cuts():

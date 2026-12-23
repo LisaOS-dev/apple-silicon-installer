@@ -100,8 +100,8 @@ def undo_plan(record, now, disk, efi_copy=None):
         _need(uuid not in before and row["type"] not in APPLE_ONLY, f"the record claims {uuid}, which it did not make")
     if efi_copy is not None:
         try:
-            told = list(efi_copy["created"])
-            agrees = efi_copy["install"] == record["install"] and told == record["created"][:len(told)]
+            made = record["created"] + record.get("gone", [])
+            agrees = efi_copy["install"] == record["install"] and all(row in made for row in efi_copy["created"])
         except (KeyError, TypeError):
             agrees = False
         _need(agrees, "the copy on the EFI partition contradicts the record")
@@ -110,12 +110,15 @@ def undo_plan(record, now, disk, efi_copy=None):
     begun = {name for name, _ in record["steps"]}
     for uuid, row in created.items():
         if uuid in found:
-            _need(found[uuid] == row, f"partition {uuid} is not as it was made")
+            # diskutil changes a container's type before it takes it out of the table.
+            half_out = f"undo:{uuid}" in begun and found[uuid]["type"] not in APPLE_ONLY
+            _need(found[uuid] == (dict(row, type=found[uuid]["type"]) if half_out else row),
+                  f"partition {uuid} is not as it was made")
         else:
             _need(f"undo:{uuid}" in begun, f"partition {uuid} is gone and this installer did not remove it")
         for other in found.values():
             _need(other["uuid"] == uuid or not _overlaps(row, other), f"{other['uuid']} is where {uuid} was made")
-    return [row for row in reversed(record["created"]) if row["uuid"] in found]
+    return [found[row["uuid"]] for row in reversed(record["created"]) if row["uuid"] in found]
 
 
 def grow_limit(record, now, disk_end):
@@ -129,7 +132,7 @@ def grow_limit(record, now, disk_end):
 
 class Record:
     """The record on macOS. `owner` is the only account that may hold it."""
-    SHAPE = {"install": str, "disk": dict, "before": list, "container": str, "created": list, "steps": list}
+    SHAPE = {"install": str, "disk": dict, "before": list, "container": str, "created": list, "steps": list, "plan": dict}
 
     def __init__(self, directory=DIRECTORY, owner=0):
         self.directory, self.owner = directory, owner
@@ -175,20 +178,30 @@ class Record:
         finally:
             os.close(folder)
 
-    def begin(self, install, disk, before, container):
+    def begin(self, install, disk, before, container, plan=None):
         _need(not self.exists(), "this Mac already has a record of an install; finish it or undo it first")
         if not os.path.lexists(self.directory):
             os.mkdir(self.directory, 0o700)
-        self._save(dict(install=install, disk=disk, before=before, container=container, created=[], steps=[]))
+        self._save(dict(install=install, disk=disk, before=before, container=container, plan=plan or {}, created=[], steps=[]))
 
-    def step(self, name, state, created=None):
+    def step(self, name, state, created=None, removed=None):
         value = self.load()
         last = value["steps"][-1] if value["steps"] else None
         _need(state == "started" or (state == "done" and last == [name, "started"]), f"{name} was never started")
         value["steps"].append([name, state])
         if created:
             value["created"].append({k: created[k] for k in FIELDS})
+        if removed:
+            value["gone"] = value.get("gone", []) + [r for r in value["created"] if r["uuid"] == removed]
+            value["created"] = [r for r in value["created"] if r["uuid"] != removed]
         self._save(value)
+
+    def retire(self):
+        """An undo that ended: the record is kept under another name, and the
+        Mac may be installed again."""
+        value = self.load()
+        safe = "".join(c for c in value["install"] if c.isalnum() or c in "-.")
+        os.replace(self.path, os.path.join(self.directory, f"undone-{safe}.json"))
 
     def stopped_at(self):
         steps = self.load()["steps"]
