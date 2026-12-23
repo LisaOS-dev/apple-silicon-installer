@@ -68,6 +68,23 @@ class Acts(unittest.TestCase):
         with self.assertRaises(RuntimeError): self.mac.shrink("MAC", 200)
         self.mac.name_of("EFI"); self.assertEqual(self.d.looks, 6)
 
+    def test_an_emptied_partition_is_given_a_moment_to_go(self):
+        # deleteContainer can end while the emptied partition still shows (probe 7), or for good (rehearsal 10).
+        stub = next(p for p in PARTS if p.uuid == "STUB"); rest = [p for p in PARTS if p is not stub]
+        self.mac.identity = lambda row: "it"
+        for looks in (2, 10 ** 6):
+            self.d.parts, left, slept = list(PARTS), [looks], []
+            def answer(disk):
+                if self.d.parts is not rest: return list(self.d.parts)
+                left[0] -= 1
+                return rest + ([part("disk0s5", "NEW", "Apple_KFS", stub.offset, 455)] if left[0] >= 0 else [])
+            self.d.get_partitions = answer
+            self.d.action = lambda *a, **kw: setattr(self.d, "parts", rest)
+            with unittest.mock.patch.object(lisa_mac.time, "sleep", slept.append):
+                self.mac.remove(dict(uuid="STUB", type=stub.type, offset=stub.offset, size=stub.size), "it")
+            self.assertTrue(slept and sum(slept) <= 15)
+            self.assertEqual("NEW" in [r["uuid"] for r in self.mac.table()], looks > 2)
+
     def test_a_disk_macos_leaves_out_for_a_moment_is_looked_for_again(self):
         # Measured on macOS 27.2.1 (probe 9): 4 of 1071 lists had no word of a disk that was there.
         whole, info, lost = self.d.get_list, self.d.get, []
