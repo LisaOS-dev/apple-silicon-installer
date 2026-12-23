@@ -1,0 +1,80 @@
+# SPDX-License-Identifier: MIT
+"""What macOS's own tools say, as they said it on macOS 27.2.1 on 2026-12-23,
+and what they are asked for."""
+import json, os, pathlib, sys, tempfile, time, types, unittest
+sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "src"))
+import lisa_mac
+from lisa_mac import RealMac, backup_age, filevault, power
+from lisa_preflight import Refused
+from lisa_record import Unexplained
+
+def part(name, uuid, type, offset, size, container=None, free=False):
+    return types.SimpleNamespace(name=name, uuid=uuid, type=type, offset=offset, size=size, container=container, free=free)
+
+class FakeDiskUtil:
+    def __init__(self, parts): self.parts, self.asked = parts, []; self.disks = {"disk0": {"Size": 1000, "MediaName": "APPLE SSD"}}
+    def get_info(self): pass
+    def get_partitions(self, disk): return list(self.parts)
+    def action(self, *args, **kw): self.asked.append(args)
+    def resizeContainer(self, name, size): self.asked.append(("resize", name, size))
+    def mount(self, name): return self.mounted
+
+PARTS = [part("disk0s1", "ISC", "Apple_APFS_ISC", 1, 10), part("disk0s2", "MAC", "Apple_APFS", 20, 400, {"ContainerReference": "disk3"}),
+         part("disk0s5", "STUB", "Apple_APFS", 420, 25, {"ContainerReference": "disk7"}), part("disk0s2", None, None, 445, 5, free=True),
+         part("disk0s6", "EFI", "EFI", 450, 5), part("disk0s3", "REC", "Apple_APFS_Recovery", 900, 5)]
+
+class Said(unittest.TestCase):
+    def test_power(self):
+        self.assertEqual(power("Now drawing from 'AC Power'\n"), "none")
+        self.assertEqual(power("Now drawing from 'AC Power'\n -InternalBattery-0 (id=1)\t80%; charging; 1:02 remaining present: true\n"), "adapter")
+        self.assertEqual(power("Now drawing from 'Battery Power'\n -InternalBattery-0 (id=1)\t80%; discharging\n"), "battery")
+
+    def test_filevault(self):
+        self.assertEqual(filevault("FileVault is On.\n"), "on"); self.assertEqual(filevault("FileVault is Off.\n"), "off")
+        self.assertEqual(filevault("FileVault is On.\nEncryption in progress: Percent completed = 12.3\n"), "changing")
+        self.assertEqual(filevault("FileVault is Off.\nDecryption in progress: Percent completed = 3\n"), "changing")
+        self.assertEqual(filevault("fdesetup: could not"), "unknown")
+
+    def test_backup(self):
+        now = time.mktime((2026, 12, 23, 23, 0, 0, 0, 0, -1))
+        self.assertEqual(backup_age("/Volumes/.timemachine/X/2026-12-23-220000.backup/2026-12-23-220000.backup\n", now), 3600)
+        self.assertEqual(backup_age("/Volumes/TM/Backups.backupdb/Mac/2026-12-23-210000\n", now), 7200)
+        self.assertIsNone(backup_age("Failed to mount backup destination, error: Error Domain=com.apple.backupd.ErrorDomain Code=17\n", now))
+        self.assertIsNone(backup_age("", now))
+
+class Acts(unittest.TestCase):
+    def setUp(self): self.d = FakeDiskUtil(list(PARTS)); self.mac = RealMac(self.d, "disk0")
+
+    def test_the_table_is_the_disk_without_its_gaps(self):
+        self.assertEqual([r["uuid"] for r in self.mac.table()], ["ISC", "MAC", "STUB", "EFI", "REC"])
+        self.assertEqual(self.mac.disk(), {"uuid": "ISC", "size": 1000, "model": "APPLE SSD"})
+
+    def test_partitions_are_asked_for_in_the_one_spelling_that_makes_one(self):
+        self.mac.create("STUB", dict(name="Boot", type="Linux Filesystem", size=9)); self.mac.create("MAC", dict(name="Lisa", type="Apple_APFS", size=8))
+        self.assertEqual(self.d.asked, [("addPartition", "disk0s5", "%Linux%", "%noformat%", "9"), ("addPartition", "disk0s2", "apfs", "Lisa", "8")])
+        with self.assertRaises(KeyError): self.mac.create("MAC", dict(name="x", type="Apple_HFS", size=1))
+
+    def test_a_container_is_deleted_as_one_and_the_rest_as_partitions(self):
+        self.mac.remove(dict(uuid="STUB", type="Apple_APFS", offset=420, size=25)); self.mac.remove(dict(uuid="EFI", type="EFI", offset=450, size=5))
+        self.assertEqual(self.d.asked, [("apfs", "deleteContainer", "disk7"), ("eraseVolume", "free", "free", "disk0s6")])
+
+    def test_a_partition_that_changed_right_before_is_not_removed(self):
+        for row in (dict(uuid="EFI", type="EFI", offset=450, size=6), dict(uuid="GONE", type="EFI", offset=1, size=1)):
+            with self.assertRaises(Unexplained): self.mac.remove(row)
+        self.assertEqual(self.d.asked, [])
+
+    def test_a_name_that_moved_is_found_again(self):
+        self.d.parts[4] = part("disk0s9", "EFI", "EFI", 450, 5)
+        self.mac.remove(dict(uuid="EFI", type="EFI", offset=450, size=5)); self.assertEqual(self.d.asked[-1][-1], "disk0s9")
+
+    def test_the_efi_copy_says_what_it_can(self):
+        efi = [dict(uuid="EFI", type="EFI", offset=450, size=5)]
+        with tempfile.TemporaryDirectory() as mount:
+            self.d.mounted = mount; self.assertIsNone(self.mac.efi_copy(efi)); self.assertIsNone(self.mac.efi_copy([]))
+            os.mkdir(os.path.join(mount, "lisa")); path = os.path.join(mount, "lisa", "install.json")
+            for text, says in (('{"install": "I"}', {"install": "I"}), ("{", None), ("[]", {})):
+                with open(path, "w") as f: f.write(text)
+                self.assertEqual(self.mac.efi_copy(efi), says)
+
+if __name__ == "__main__":
+    unittest.main()

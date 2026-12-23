@@ -1,0 +1,688 @@
+{
+ "boards": {
+  "j274ap": [
+   "022-15462-082.dmg",
+   "BootabilityBundle/Restore/Bootability/",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/BootabilityBrain",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Resources",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/A/",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/A/BootabilityBrain",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/A/Resources/",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/A/Resources/BYError.strings",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/A/Resources/Info.plist",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/A/Resources/version.plist",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/A/_CodeSignature/",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/A/_CodeSignature/CodeResources",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/Current",
+   "BootabilityBundle/Restore/Bootability/System/",
+   "BootabilityBundle/Restore/Bootability/System/Library/",
+   "BootabilityBundle/Restore/Bootability/System/Library/CoreServices/",
+   "BootabilityBundle/Restore/Bootability/System/Library/CoreServices/RestoreVersion.plist",
+   "BootabilityBundle/Restore/Firmware/Bootability.dmg.trustcache",
+   "BuildManifest.plist",
+   "Firmware/022-15462-082.dmg.root_hash",
+   "Firmware/022-15462-082.dmg.trustcache",
+   "Firmware/096-63007-081.dmg.root_hash",
+   "Firmware/096-63007-081.dmg.trustcache",
+   "Firmware/AOP/aopfw-mac13gaop.im4p",
+   "Firmware/Manifests/restore/macOS Customer/",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j180dap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j274ap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j293ap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j313ap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j314cap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j314sap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j316cap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j316sap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j375cap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j375dap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j413ap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j414cap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j414sap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j415ap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j416cap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j416sap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j456ap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j457ap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j473ap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j474sap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j475cap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j475dap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j493ap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.vma2macosap.im4m",
+   "Firmware/SmartIOFirmware_ASCv4.im4p",
+   "Firmware/agx/armfw_g13g.im4p",
+   "Firmware/all_flash/DeviceTree.j274ap.im4p",
+   "Firmware/all_flash/applelogo@1x~mac-USBc.im4p",
+   "Firmware/all_flash/iBoot.j274.RELEASE.im4p",
+   "Firmware/all_flash/iBootData.j274.RELEASE.im4p",
+   "Firmware/ane/h13_ane_fw_styx_j5x.im4p",
+   "Firmware/ave/AppleAVE2FW_H13G.im4p",
+   "Firmware/dcp/ipad13dcp.im4p",
+   "Firmware/pmp/t8103pmp.im4p",
+   "PlatformSupport.plist",
+   "RestoreVersion.plist",
+   "SystemVersion.plist",
+   "kernelcache.release.mac13g",
+   "usr/standalone/bootcaches.plist"
+  ],
+  "j293ap": [
+   "022-15462-082.dmg",
+   "BootabilityBundle/Restore/Bootability/",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/BootabilityBrain",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Resources",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/A/",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/A/BootabilityBrain",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/A/Resources/",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/A/Resources/BYError.strings",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/A/Resources/Info.plist",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/A/Resources/version.plist",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/A/_CodeSignature/",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/A/_CodeSignature/CodeResources",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/Current",
+   "BootabilityBundle/Restore/Bootability/System/",
+   "BootabilityBundle/Restore/Bootability/System/Library/",
+   "BootabilityBundle/Restore/Bootability/System/Library/CoreServices/",
+   "BootabilityBundle/Restore/Bootability/System/Library/CoreServices/RestoreVersion.plist",
+   "BootabilityBundle/Restore/Firmware/Bootability.dmg.trustcache",
+   "BuildManifest.plist",
+   "Firmware/022-15462-082.dmg.root_hash",
+   "Firmware/022-15462-082.dmg.trustcache",
+   "Firmware/096-63007-081.dmg.root_hash",
+   "Firmware/096-63007-081.dmg.trustcache",
+   "Firmware/AOP/aopfw-mac13gaop.im4p",
+   "Firmware/J293_InputDevice.im4p",
+   "Firmware/J293_Multitouch.im4p",
+   "Firmware/Manifests/restore/macOS Customer/",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j180dap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j274ap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j293ap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j313ap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j314cap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j314sap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j316cap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j316sap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j375cap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j375dap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j413ap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j414cap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j414sap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j415ap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j416cap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j416sap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j456ap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j457ap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j473ap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j474sap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j475cap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j475dap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j493ap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.vma2macosap.im4m",
+   "Firmware/SmartIOFirmware_ASCv4.im4p",
+   "Firmware/agx/armfw_g13g.im4p",
+   "Firmware/all_flash/DeviceTree.j293ap.im4p",
+   "Firmware/all_flash/applelogo@2x~mac-USBc.im4p",
+   "Firmware/all_flash/iBoot.j293.RELEASE.im4p",
+   "Firmware/all_flash/iBootData.j293.RELEASE.im4p",
+   "Firmware/ane/h13_ane_fw_styx_j5x.im4p",
+   "Firmware/ave/AppleAVE2FW_H13G.im4p",
+   "Firmware/dcp/ipad13dcp.im4p",
+   "Firmware/isp_bni/adc-pallas-j129.im4p",
+   "Firmware/pmp/t8103pmp.im4p",
+   "PlatformSupport.plist",
+   "RestoreVersion.plist",
+   "SystemVersion.plist",
+   "kernelcache.release.mac13g",
+   "usr/standalone/bootcaches.plist"
+  ],
+  "j313ap": [
+   "022-15462-082.dmg",
+   "BootabilityBundle/Restore/Bootability/",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/BootabilityBrain",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Resources",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/A/",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/A/BootabilityBrain",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/A/Resources/",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/A/Resources/BYError.strings",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/A/Resources/Info.plist",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/A/Resources/version.plist",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/A/_CodeSignature/",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/A/_CodeSignature/CodeResources",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/Current",
+   "BootabilityBundle/Restore/Bootability/System/",
+   "BootabilityBundle/Restore/Bootability/System/Library/",
+   "BootabilityBundle/Restore/Bootability/System/Library/CoreServices/",
+   "BootabilityBundle/Restore/Bootability/System/Library/CoreServices/RestoreVersion.plist",
+   "BootabilityBundle/Restore/Firmware/Bootability.dmg.trustcache",
+   "BuildManifest.plist",
+   "Firmware/022-15462-082.dmg.root_hash",
+   "Firmware/022-15462-082.dmg.trustcache",
+   "Firmware/096-63007-081.dmg.root_hash",
+   "Firmware/096-63007-081.dmg.trustcache",
+   "Firmware/AOP/aopfw-mac13gaop.im4p",
+   "Firmware/J313_InputDevice.im4p",
+   "Firmware/Manifests/restore/macOS Customer/",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j180dap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j274ap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j293ap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j313ap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j314cap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j314sap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j316cap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j316sap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j375cap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j375dap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j413ap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j414cap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j414sap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j415ap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j416cap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j416sap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j456ap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j457ap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j473ap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j474sap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j475cap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j475dap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j493ap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.vma2macosap.im4m",
+   "Firmware/SmartIOFirmware_ASCv4.im4p",
+   "Firmware/agx/armfw_g13g.im4p",
+   "Firmware/all_flash/DeviceTree.j313ap.im4p",
+   "Firmware/all_flash/applelogo@2x~mac-USBc.im4p",
+   "Firmware/all_flash/iBoot.j313.RELEASE.im4p",
+   "Firmware/all_flash/iBootData.j313.RELEASE.im4p",
+   "Firmware/ane/h13_ane_fw_styx_j5x.im4p",
+   "Firmware/ave/AppleAVE2FW_H13G.im4p",
+   "Firmware/dcp/ipad13dcp.im4p",
+   "Firmware/isp_bni/adc-pallas-j129.im4p",
+   "Firmware/pmp/t8103pmp.im4p",
+   "PlatformSupport.plist",
+   "RestoreVersion.plist",
+   "SystemVersion.plist",
+   "kernelcache.release.mac13g",
+   "usr/standalone/bootcaches.plist"
+  ],
+  "j456ap": [
+   "022-15462-082.dmg",
+   "BootabilityBundle/Restore/Bootability/",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/BootabilityBrain",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Resources",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/A/",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/A/BootabilityBrain",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/A/Resources/",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/A/Resources/BYError.strings",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/A/Resources/Info.plist",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/A/Resources/version.plist",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/A/_CodeSignature/",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/A/_CodeSignature/CodeResources",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/Current",
+   "BootabilityBundle/Restore/Bootability/System/",
+   "BootabilityBundle/Restore/Bootability/System/Library/",
+   "BootabilityBundle/Restore/Bootability/System/Library/CoreServices/",
+   "BootabilityBundle/Restore/Bootability/System/Library/CoreServices/RestoreVersion.plist",
+   "BootabilityBundle/Restore/Firmware/Bootability.dmg.trustcache",
+   "BuildManifest.plist",
+   "Firmware/022-15462-082.dmg.root_hash",
+   "Firmware/022-15462-082.dmg.trustcache",
+   "Firmware/096-63007-081.dmg.root_hash",
+   "Firmware/096-63007-081.dmg.trustcache",
+   "Firmware/AOP/aopfw-mac13gaop.im4p",
+   "Firmware/Manifests/restore/macOS Customer/",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j180dap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j274ap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j293ap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j313ap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j314cap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j314sap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j316cap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j316sap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j375cap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j375dap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j413ap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j414cap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j414sap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j415ap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j416cap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j416sap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j456ap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j457ap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j473ap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j474sap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j475cap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j475dap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j493ap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.vma2macosap.im4m",
+   "Firmware/SmartIOFirmware_ASCv4.im4p",
+   "Firmware/agx/armfw_g13g.im4p",
+   "Firmware/all_flash/DeviceTree.j456ap.im4p",
+   "Firmware/all_flash/applelogo@2x~mac-USBc.im4p",
+   "Firmware/all_flash/iBoot.j456.RELEASE.im4p",
+   "Firmware/all_flash/iBootData.j456.RELEASE.im4p",
+   "Firmware/ane/h13_ane_fw_styx_j5x.im4p",
+   "Firmware/ave/AppleAVE2FW_H13G.im4p",
+   "Firmware/dcp/ipad13dcp.im4p",
+   "Firmware/isp_bni/adc-pallas-j129.im4p",
+   "Firmware/pmp/t8103pmp.im4p",
+   "PlatformSupport.plist",
+   "RestoreVersion.plist",
+   "SystemVersion.plist",
+   "kernelcache.release.mac13g",
+   "usr/standalone/bootcaches.plist"
+  ],
+  "j457ap": [
+   "022-15462-082.dmg",
+   "BootabilityBundle/Restore/Bootability/",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/BootabilityBrain",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Resources",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/A/",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/A/BootabilityBrain",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/A/Resources/",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/A/Resources/BYError.strings",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/A/Resources/Info.plist",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/A/Resources/version.plist",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/A/_CodeSignature/",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/A/_CodeSignature/CodeResources",
+   "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/Current",
+   "BootabilityBundle/Restore/Bootability/System/",
+   "BootabilityBundle/Restore/Bootability/System/Library/",
+   "BootabilityBundle/Restore/Bootability/System/Library/CoreServices/",
+   "BootabilityBundle/Restore/Bootability/System/Library/CoreServices/RestoreVersion.plist",
+   "BootabilityBundle/Restore/Firmware/Bootability.dmg.trustcache",
+   "BuildManifest.plist",
+   "Firmware/022-15462-082.dmg.root_hash",
+   "Firmware/022-15462-082.dmg.trustcache",
+   "Firmware/096-63007-081.dmg.root_hash",
+   "Firmware/096-63007-081.dmg.trustcache",
+   "Firmware/AOP/aopfw-mac13gaop.im4p",
+   "Firmware/Manifests/restore/macOS Customer/",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j180dap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j274ap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j293ap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j313ap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j314cap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j314sap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j316cap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j316sap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j375cap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j375dap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j413ap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j414cap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j414sap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j415ap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j416cap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j416sap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j456ap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j457ap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j473ap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j474sap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j475cap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j475dap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.j493ap.im4m",
+   "Firmware/Manifests/restore/macOS Customer/apticket.vma2macosap.im4m",
+   "Firmware/SmartIOFirmware_ASCv4.im4p",
+   "Firmware/agx/armfw_g13g.im4p",
+   "Firmware/all_flash/DeviceTree.j457ap.im4p",
+   "Firmware/all_flash/applelogo@2x~mac-USBc.im4p",
+   "Firmware/all_flash/iBoot.j457.RELEASE.im4p",
+   "Firmware/all_flash/iBootData.j457.RELEASE.im4p",
+   "Firmware/ane/h13_ane_fw_styx_j5x.im4p",
+   "Firmware/ave/AppleAVE2FW_H13G.im4p",
+   "Firmware/dcp/ipad13dcp.im4p",
+   "Firmware/isp_bni/adc-pallas-j129.im4p",
+   "Firmware/pmp/t8103pmp.im4p",
+   "PlatformSupport.plist",
+   "RestoreVersion.plist",
+   "SystemVersion.plist",
+   "kernelcache.release.mac13g",
+   "usr/standalone/bootcaches.plist"
+  ]
+ },
+ "files": {
+  "022-15462-082.dmg": [
+   1815115416,
+   "12d11461f4a2726e5451da04cde0603ed9e4e3ba6ed138be0b9ad3c05a4ce4bb"
+  ],
+  "BootabilityBundle/Restore/Bootability/": [
+   0,
+   "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  ],
+  "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/": [
+   0,
+   "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  ],
+  "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/BootabilityBrain": [
+   33,
+   "18ff111bb14bf0daf635be8c775b3ddfdebaa699f53d95b3a68490de021c6b67"
+  ],
+  "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Resources": [
+   26,
+   "59991b51b8ee15b59f07ec45942957a4ce90494257766964f5df60b7c7998e42"
+  ],
+  "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/": [
+   0,
+   "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  ],
+  "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/A/": [
+   0,
+   "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  ],
+  "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/A/BootabilityBrain": [
+   4082736,
+   "68b63d9a176fc0cc5ecb698c4ade91c17049a74dea88c284d6bf65ff112a463a"
+  ],
+  "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/A/Resources/": [
+   0,
+   "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  ],
+  "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/A/Resources/BYError.strings": [
+   2760,
+   "0c096cac0bd731058bb38a4b13b9e3047305cbc25a2a8385079fce477b98939b"
+  ],
+  "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/A/Resources/Info.plist": [
+   1420,
+   "733f3fdb7663b740c6f75fe830ed2433f44ef7becc41ba88dc41424a0f09999b"
+  ],
+  "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/A/Resources/version.plist": [
+   520,
+   "2a07f3b9a6c444216cc174712ebb9c4ba25bc20e885acf3b9b2bab7c5e49ae42"
+  ],
+  "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/A/_CodeSignature/": [
+   0,
+   "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  ],
+  "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/A/_CodeSignature/CodeResources": [
+   747,
+   "54c07b4c0c0587dc53fa4b37dec98526993eb4eae392938164f42157b4e90378"
+  ],
+  "BootabilityBundle/Restore/Bootability/BootabilityBrain.framework/Versions/Current": [
+   1,
+   "559aead08264d5795d3909718cdd05abd49572e84fe55590eef31a88a08fdffd"
+  ],
+  "BootabilityBundle/Restore/Bootability/System/": [
+   0,
+   "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  ],
+  "BootabilityBundle/Restore/Bootability/System/Library/": [
+   0,
+   "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  ],
+  "BootabilityBundle/Restore/Bootability/System/Library/CoreServices/": [
+   0,
+   "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  ],
+  "BootabilityBundle/Restore/Bootability/System/Library/CoreServices/RestoreVersion.plist": [
+   358,
+   "ee76100cc66fee8341534ddfe7d0a82924cebe85deff0568bc10df2629f36f26"
+  ],
+  "BootabilityBundle/Restore/Firmware/Bootability.dmg.trustcache": [
+   2666,
+   "2755da6769a65ff574da5015843e9f1c35d5cce301db5c549a7fd50101c49089"
+  ],
+  "BuildManifest.plist": [
+   8843397,
+   "09e3d094f126bbc8d530aa230159b8d3077f3e193520a8e2b3b273e799d63834"
+  ],
+  "Firmware/022-15462-082.dmg.root_hash": [
+   229,
+   "1529605f724631e95f3c1574f8d0bc8feb5e964fc201d4d32954e1ec8b9b7b5d"
+  ],
+  "Firmware/022-15462-082.dmg.trustcache": [
+   23303,
+   "632db19dc919ecc0e83ea004c2c6a2f79ba1a36d42cd081c04ccced37d516a58"
+  ],
+  "Firmware/096-63007-081.dmg.root_hash": [
+   229,
+   "515eae20bef10f1e224af4ce32768da12d1a73d62ce20484190e6a1dd98448e4"
+  ],
+  "Firmware/096-63007-081.dmg.trustcache": [
+   329161,
+   "aa1e7c6c505c10656d0adfafed1b6cc6e298079b191857a75662151a5979cd9f"
+  ],
+  "Firmware/AOP/aopfw-mac13gaop.im4p": [
+   1187865,
+   "eaaec153e8a966c0750e8b9abc422a429b9cc8adbf93ad61ab2fdd5dbe7791a0"
+  ],
+  "Firmware/J293_InputDevice.im4p": [
+   676381,
+   "d4a588de1627d8b44c7127683fb288d9786a282ed117a33467dbc7860a3d480f"
+  ],
+  "Firmware/J293_Multitouch.im4p": [
+   90893,
+   "c87b54c465fc4d16fc8cbe7be812c3d12843033cb870fbe1e520104d66140642"
+  ],
+  "Firmware/J313_InputDevice.im4p": [
+   222982,
+   "4823c0a824cf2d57f3885dc5053720930cbdcf583e70710eb4544ae199829435"
+  ],
+  "Firmware/Manifests/restore/macOS Customer/": [
+   0,
+   "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  ],
+  "Firmware/Manifests/restore/macOS Customer/apticket.j180dap.im4m": [
+   5306,
+   "aa3b039f0039302a0d7362ed0781efcbfa1783d8836f6e80e7a30814d62e88d8"
+  ],
+  "Firmware/Manifests/restore/macOS Customer/apticket.j274ap.im4m": [
+   5171,
+   "fa374bf40285a9ba95fce22ec89e0d9c473875b481bf76f351f22f1340f999d4"
+  ],
+  "Firmware/Manifests/restore/macOS Customer/apticket.j293ap.im4m": [
+   5582,
+   "8d9b201c6d2b87a539c442922fb02a9f0b2a18677d2fc96eff8f4282e3288edb"
+  ],
+  "Firmware/Manifests/restore/macOS Customer/apticket.j313ap.im4m": [
+   5445,
+   "fe29061da150973aa071528d13967633f18f3f3c7aeb4c1e1af576a8b131a872"
+  ],
+  "Firmware/Manifests/restore/macOS Customer/apticket.j314cap.im4m": [
+   5580,
+   "a70961abc2b9351f210bf5bf5422bb5476dbe3be0dc5369ab68ac44c226843df"
+  ],
+  "Firmware/Manifests/restore/macOS Customer/apticket.j314sap.im4m": [
+   5443,
+   "d847ff1d44319e3cc875ddc6bf64444b1719678dd8c5ad737c7e1c58be285f68"
+  ],
+  "Firmware/Manifests/restore/macOS Customer/apticket.j316cap.im4m": [
+   5580,
+   "96dd93bb5de6015414481c8b5b60db3d6e1b7be08f40e3fb3c3f21ea0531c502"
+  ],
+  "Firmware/Manifests/restore/macOS Customer/apticket.j316sap.im4m": [
+   5443,
+   "8f4dfb29de0c7d1b90632d6a6a7dde1a1b4420754090dd26b17eb01e53ea27b2"
+  ],
+  "Firmware/Manifests/restore/macOS Customer/apticket.j375cap.im4m": [
+   5306,
+   "43d539744cdd957ee5cc74600172bbfe8a0736f884753b519c7cf031ac39e8ae"
+  ],
+  "Firmware/Manifests/restore/macOS Customer/apticket.j375dap.im4m": [
+   5580,
+   "bf17b8b695db211604e62d0bdb31ba8de8fe100eec236bed33b2274cb49a760e"
+  ],
+  "Firmware/Manifests/restore/macOS Customer/apticket.j413ap.im4m": [
+   5719,
+   "25ba768dc642cfff56a516f52584f389c52e9b544ce3a198e60da727fc99374c"
+  ],
+  "Firmware/Manifests/restore/macOS Customer/apticket.j414cap.im4m": [
+   5717,
+   "fde14e58cc409e910f370ecd8a30b8efad60e295bc3b491a0e585d01029dfc07"
+  ],
+  "Firmware/Manifests/restore/macOS Customer/apticket.j414sap.im4m": [
+   5717,
+   "ed198475179d1f8eb7eaf9ddbd6e5a6a241163f67d0261968f0050318eb3fe33"
+  ],
+  "Firmware/Manifests/restore/macOS Customer/apticket.j415ap.im4m": [
+   5719,
+   "606489a06b7f447cde92cf508876c8ad8027c419cb74d3432a2076e91080ed91"
+  ],
+  "Firmware/Manifests/restore/macOS Customer/apticket.j416cap.im4m": [
+   5717,
+   "ec6d97b36d527071a213730e0d8a5b7772786966b7f1e24e335d255091d33345"
+  ],
+  "Firmware/Manifests/restore/macOS Customer/apticket.j416sap.im4m": [
+   5717,
+   "0d67bf71296199a82001fca9205577300e601ff95ca2f8a152ccb56e1f0a18a0"
+  ],
+  "Firmware/Manifests/restore/macOS Customer/apticket.j456ap.im4m": [
+   5308,
+   "615cbce30cbc5e7a20f231b69a61cbc30077ebcd1771ab94e7718fc38e285028"
+  ],
+  "Firmware/Manifests/restore/macOS Customer/apticket.j457ap.im4m": [
+   5308,
+   "7375445ebcbb46aa1291b400ca8633aa416f5c81a221588c0a2a2694a958ef38"
+  ],
+  "Firmware/Manifests/restore/macOS Customer/apticket.j473ap.im4m": [
+   5171,
+   "2fb9635d6eec0d5f20a9589634cfce763647c250a78474036615b0d16ea3e42f"
+  ],
+  "Firmware/Manifests/restore/macOS Customer/apticket.j474sap.im4m": [
+   5169,
+   "a6bc94469fa996fdd8f82b5fa981b0c36026b2d7ccfb4a918cb29fc8177ba8da"
+  ],
+  "Firmware/Manifests/restore/macOS Customer/apticket.j475cap.im4m": [
+   5169,
+   "e22bc4bf30db35d051696a6fe3f7f3653ab011983c595c5f335553e671a0abb6"
+  ],
+  "Firmware/Manifests/restore/macOS Customer/apticket.j475dap.im4m": [
+   5306,
+   "346fe22f1344e4563458b82f21b1a5fe55f67ed48db00f71d60b9498a401fc7b"
+  ],
+  "Firmware/Manifests/restore/macOS Customer/apticket.j493ap.im4m": [
+   5719,
+   "660ba945258d5754c30d7556957e3d939ecab0a78feb0c5480ec30cf40bfa9ee"
+  ],
+  "Firmware/Manifests/restore/macOS Customer/apticket.vma2macosap.im4m": [
+   4075,
+   "2b7a55bf8d7f078089404e55282803c7ad2078e16bf3cb58a46737910f118592"
+  ],
+  "Firmware/SmartIOFirmware_ASCv4.im4p": [
+   1153349,
+   "3d536650f16be97333f9627e10d5eb590db7c8cedbce346e875bd0026101514c"
+  ],
+  "Firmware/agx/armfw_g13g.im4p": [
+   2480761,
+   "190207737e73a7e6c6e5675a92444a69a2c759f08709ec908990d5eecc65ffaf"
+  ],
+  "Firmware/all_flash/DeviceTree.j274ap.im4p": [
+   36581,
+   "7a5e91b880a3b5623e6255bd0c724b676e58358543b489d45b8eb1669cf4a27b"
+  ],
+  "Firmware/all_flash/DeviceTree.j293ap.im4p": [
+   43301,
+   "c998344bdbd0aed2ad172e0160af45689edd90a9e00ef73d8aefe1c3990fe7f1"
+  ],
+  "Firmware/all_flash/DeviceTree.j313ap.im4p": [
+   41738,
+   "6883f99b41a8d469c4c4ad7a6272113f5ea97a5c00ae1c932f344ca0625d1ca7"
+  ],
+  "Firmware/all_flash/DeviceTree.j456ap.im4p": [
+   41501,
+   "59dd3ffa68f2087ae67963288b1d503d003e28d1488927c1e5bc6cd674222413"
+  ],
+  "Firmware/all_flash/DeviceTree.j457ap.im4p": [
+   40979,
+   "29d8784cf91cfc367132737733c96b7d52ddf464734b182d5a7568b48b92be88"
+  ],
+  "Firmware/all_flash/applelogo@1x~mac-USBc.im4p": [
+   2645,
+   "7e65f287c9e99a6a4d8055bf2ad7a151c88d58853edddae311bfa9c9e9f1f8c6"
+  ],
+  "Firmware/all_flash/applelogo@2x~mac-USBc.im4p": [
+   8474,
+   "9bffe80491c6d7b1ae6979c66605ece0c52ffc54065d3f82060c646f931fad1b"
+  ],
+  "Firmware/all_flash/iBoot.j274.RELEASE.im4p": [
+   502289,
+   "c06a4dfdfc9d8f326b91c0bd1518817c79aa886b15bbf212cc45ddd88fedc0ae"
+  ],
+  "Firmware/all_flash/iBoot.j293.RELEASE.im4p": [
+   528353,
+   "0594171bd9609e16085a07a64ead39b0d70e4b281ec8b7e2d028d28adb8b3bd4"
+  ],
+  "Firmware/all_flash/iBoot.j313.RELEASE.im4p": [
+   515201,
+   "3270c50171afa6f77e1fbfd2c9f1bc67b27e0e0e474d2a73fda9efbc57862a02"
+  ],
+  "Firmware/all_flash/iBoot.j456.RELEASE.im4p": [
+   505345,
+   "cb4acd06ecfaf129effd9a5535d05e8f5d36b58b8ea7474ce3fc409d1763f173"
+  ],
+  "Firmware/all_flash/iBoot.j457.RELEASE.im4p": [
+   505073,
+   "c615d80a7e833dae9d33d21afa7e42b4a407807ba30a88cca5837473de44323e"
+  ],
+  "Firmware/all_flash/iBootData.j274.RELEASE.im4p": [
+   9878,
+   "7015b39be73649f8590796d68ef514dacfab5375a33290d6488971d84e4b26a4"
+  ],
+  "Firmware/all_flash/iBootData.j293.RELEASE.im4p": [
+   9878,
+   "68a9dc2929d5fcd7edc280acd8937a54f18a700b5e405eaf0242439f0a36c073"
+  ],
+  "Firmware/all_flash/iBootData.j313.RELEASE.im4p": [
+   9878,
+   "7ffd77000c16acae301eede80deec815e4b385d6efdcdea9604675ec79f6a18e"
+  ],
+  "Firmware/all_flash/iBootData.j456.RELEASE.im4p": [
+   9878,
+   "3d454c1020a0997106dcc16336a7727c19a57d82ba1264677be6365cd81b24c5"
+  ],
+  "Firmware/all_flash/iBootData.j457.RELEASE.im4p": [
+   9878,
+   "6f9b77bda2e9da06f7e9c03b60a1781016803f2d8eb316c695301a63efcff493"
+  ],
+  "Firmware/ane/h13_ane_fw_styx_j5x.im4p": [
+   4969737,
+   "ba44393bc004a9002718014e220be20636fd20cab78d95a9f33f2233d5d21642"
+  ],
+  "Firmware/ave/AppleAVE2FW_H13G.im4p": [
+   1327889,
+   "4f8551d78ba3319a08390bf8b5df0e4dc18a491168092a107c7c26c3892b367a"
+  ],
+  "Firmware/dcp/ipad13dcp.im4p": [
+   9445401,
+   "0d9aff541ed946f4e9b89b642ceede598ebf800b38a62a05b164329ef22f22f4"
+  ],
+  "Firmware/isp_bni/adc-pallas-j129.im4p": [
+   14204953,
+   "6c7543abb99b620c3bc0d70ebfe6b96adb30843b98b1cf86de8664f1e9330533"
+  ],
+  "Firmware/pmp/t8103pmp.im4p": [
+   380953,
+   "0a84485e11ce08cbb2ffd1447c61c50cf4180032c5b3552351d8ae9bf1bf2020"
+  ],
+  "PlatformSupport.plist": [
+   2152,
+   "0c7ce3998f57e2a2332e5d2df5dea42c6dbc95d45ced485a2c337caeb300747f"
+  ],
+  "RestoreVersion.plist": [
+   358,
+   "ee76100cc66fee8341534ddfe7d0a82924cebe85deff0568bc10df2629f36f26"
+  ],
+  "SystemVersion.plist": [
+   599,
+   "8445ef71e69451907d4b0bea9bda4ca20d4a401e7823b5b6bc8c9e651127a9e6"
+  ],
+  "kernelcache.release.mac13g": [
+   25579919,
+   "49847f11a6880e37867ef85fce54ea80e8a15cd41074182a25b0496eafb00bd8"
+  ],
+  "usr/standalone/bootcaches.plist": [
+   12375,
+   "8b34fcfbceda7fe733a7767ecf7e2814072882e9a5f6819f348f2920eb6e01d6"
+  ]
+ },
+ "length": 12893195726,
+ "url": "https://updates.cdn-apple.com/2023SummerFCS/fullrestores/032-69606/D3E05CDF-E105-434C-A4A1-4E3DC7668DD0/UniversalMac_13.5_22G74_Restore.ipsw",
+ "version": "13.5"
+}
