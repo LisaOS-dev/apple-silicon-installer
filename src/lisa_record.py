@@ -196,6 +196,10 @@ class Record:
             value["created"] = [r for r in value["created"] if r["uuid"] != removed]
         self._save(value)
 
+    def undoing(self):
+        """The person asked for the undo; from here an install only goes back."""
+        self._save(dict(self.load(), undoing=True))
+
     def retire(self):
         """An undo that ended: the record is kept under another name, and the
         Mac may be installed again."""

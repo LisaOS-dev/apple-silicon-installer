@@ -172,6 +172,15 @@ class Install(Base):
         self.assertEqual(mac.table(), [BEFORE[0], dict(BEFORE[1], size=400 * G), BEFORE[2]]); self.assertTrue(flow.record.exists())
         mac.grows = True; flow.undo(); self.assertEqual(mac.table(), BEFORE)
 
+    def test_a_begun_undo_is_not_turned_into_an_install(self):
+        mac = FakeMac(6); flow = self.flow(mac)
+        with self.assertRaises(PowerCut): flow.install("I", PLAN)
+        mac.cut = mac.acts + 1
+        with self.assertRaises(PowerCut): flow.undo()
+        mac.cut = None
+        with self.assertRaises(Refused): flow.resume()
+        flow.undo(); self.assertEqual(mac.table(), BEFORE)
+
     def test_resume_of_a_finished_install_does_nothing(self):
         mac = FakeMac(); flow = self.flow(mac); flow.install("I", PLAN); log = list(mac.log)
         flow.resume(); self.assertEqual(mac.log, log)

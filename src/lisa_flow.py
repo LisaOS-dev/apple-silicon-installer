@@ -39,7 +39,7 @@ class Flow:
         value = self.record.load()
         if value["disk"] != self.mac.disk():
             raise Unexplained("the record is of another disk")
-        if any(name == "grow" or (name.startswith("undo:") and self._done("write")) for name, _ in value["steps"]):
+        if value.get("undoing"):
             raise Refused("Lisa is being removed from this Mac.", "Run the undo line again to finish that first.")
         plan = value["plan"]
         self._shrink(value, plan)
@@ -142,6 +142,7 @@ class Flow:
                           "Choose macOS in System Settings, General, Startup Disk, then run this line again.")
         if self.record.stopped_at() in ("shrink", "grow"):
             self.mac.check_health(value["container"])
+        self.record.undoing()
         self._clear()
         now = self.mac.table()
         size = grow_limit(value, now, self.mac.end())
