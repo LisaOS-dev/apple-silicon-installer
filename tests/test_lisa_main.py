@@ -38,6 +38,25 @@ class Parts(unittest.TestCase):
         rows = after(table, plan)
         self.assertEqual([r["uuid"] for r in rows], ["A", "M", None, None, None, None, "R"]); self.assertEqual(rows[1]["size"], 20 * GIB)
 
+class Size(unittest.TestCase):
+    def test_a_range_with_no_whole_gigabyte_asks_nothing(self):
+        t = lisa_main.Terminal.__new__(lisa_main.Terminal); t.say = lambda text: None
+        self.assertEqual(t.size(20_200_000_000, 20_500_000_000), 20_200_000_000)
+
+class Again(unittest.TestCase):
+    """What the same line does on a Mac that already has a record."""
+    def program(self, steps, **extra):
+        d = tempfile.TemporaryDirectory(); self.addCleanup(d.cleanup); folder = os.path.join(d.name, "L")
+        r = Record(folder, owner=os.getuid()); r.begin("I", {}, [], "M", {}); r._save(dict(r.load(), steps=steps, **extra))
+        p = Program(Person(True), r, folder); p.look = lambda: setattr(p, "mac", None); p.here = lambda: None
+        p.files = lambda *a: self.fail("downloaded before the record was read"); return p
+
+    def test_a_begun_undo_is_said_before_anything_is_fetched(self):
+        for steps in ([["start", "done"]], [["write", "started"]]):
+            p = self.program(steps, undoing=True)
+            with self.assertLogs(level="ERROR"): self.assertEqual(p.run([]), 1)
+            self.assertIn("being removed", " ".join(p.person.said)); self.assertEqual(p.person.asked, [])
+
 class Endings(unittest.TestCase):
     def setUp(self):
         d = tempfile.TemporaryDirectory(); self.addCleanup(d.cleanup); self.folder = os.path.join(d.name, "Lisa Installer")

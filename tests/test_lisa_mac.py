@@ -50,13 +50,19 @@ class Acts(unittest.TestCase):
         self.assertEqual(self.mac.disk(), {"uuid": "ISC", "size": 1000, "model": "APPLE SSD"})
 
     def test_partitions_are_asked_for_in_the_one_spelling_that_makes_one(self):
-        self.mac.create("STUB", dict(name="Boot", type="Linux Filesystem", size=9)); self.mac.create("MAC", dict(name="Lisa", type="Apple_APFS", size=8))
-        self.assertEqual(self.d.asked, [("addPartition", "disk0s5", "%Linux%", "%noformat%", "9"), ("addPartition", "disk0s2", "apfs", "Lisa", "8")])
+        self.mac.create("STUB", dict(name="Boot", type="Linux Filesystem", size=9)); self.mac.create("MAC", dict(name="Lisa", type="Apple_APFS", size=8, label="Lisa 12345678"))
+        self.assertEqual(self.d.asked, [("addPartition", "disk0s5", "%Linux%", "%noformat%", "9"), ("addPartition", "disk0s2", "apfs", "Lisa 12345678", "8")])
         with self.assertRaises(KeyError): self.mac.create("MAC", dict(name="x", type="Apple_HFS", size=1))
 
     def test_a_container_is_deleted_as_one_and_the_rest_as_partitions(self):
         self.mac.remove(dict(uuid="STUB", type="Apple_APFS", offset=420, size=25)); self.mac.remove(dict(uuid="EFI", type="EFI", offset=450, size=5))
         self.assertEqual(self.d.asked, [("apfs", "deleteContainer", "disk7"), ("eraseVolume", "free", "free", "disk0s6")])
+
+    def test_what_a_container_is(self):
+        self.d.parts[2].container.update(APFSContainerUUID="C", PhysicalStores=[{"DiskUUID": "STUB"}], VolumeGroups=[{"APFSVolumeGroupUUID": "G"}],
+                                         Volumes=[{"APFSVolumeUUID": "V2", "Name": "Lisa"}, {"APFSVolumeUUID": "V1", "Name": "Preboot"}])
+        self.assertEqual(self.mac.inside("STUB"), dict(container="C", stores=["STUB"], groups=["G"], volumes=[["V1", "Preboot"], ["V2", "Lisa"]]))
+        self.d.parts[2].container = None; self.assertIsNone(self.mac.inside("STUB"))
 
     def test_a_partition_that_changed_right_before_is_not_removed(self):
         for row in (dict(uuid="EFI", type="EFI", offset=450, size=6), dict(uuid="GONE", type="EFI", offset=1, size=1)):
@@ -75,6 +81,15 @@ class Acts(unittest.TestCase):
             for text, says in (('{"install": "I"}', {"install": "I"}), ("{", None), ("[]", {})):
                 with open(path, "w") as f: f.write(text)
                 self.assertEqual(self.mac.efi_copy(efi), says)
+
+class LazyFacts(unittest.TestCase):
+    def test_nothing_slow_or_asked_before_the_first_refusal(self):
+        from lisa_preflight import local
+        asked = []
+        info = types.SimpleNamespace(device_class="j773gap", chip_id=0x8132, macos_ver="27.2.1", boot_mode="macOS", login_user="ana")
+        facts = lisa_mac.Facts(info, ["ana"], None, "MAC", True, lambda: asked.append(1))
+        with self.assertRaises(Refused): local(facts)
+        self.assertEqual(asked, [])
 
 if __name__ == "__main__":
     unittest.main()

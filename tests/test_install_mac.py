@@ -8,7 +8,7 @@ class Line(unittest.TestCase):
     def setUp(self):
         d = tempfile.TemporaryDirectory(); self.addCleanup(d.cleanup); self.d = pathlib.Path(d.name)
         for name, body in dict(uname="echo Darwin", sysctl='echo "Apple M1"', curl='echo "curl $*" >> "$LOG"; while [ "$1" != -o ]; do shift; done; echo tar > "$2"',
-                               shasum='echo "$SUM  x"', tar=":", caffeinate='echo "start $*" >> "$LOG"', mktemp='mkdir -p "$D/w"; echo "$D/w"').items(): self.tool(name, body)
+                               shasum='echo "$SUM  x"', tar=":", arch='shift; "$@"', caffeinate='echo "start $*" >> "$LOG"', mktemp='mkdir -p "$D/w"; echo "$D/w"').items(): self.tool(name, body)
         self.sum = "a" * 64
     def tool(self, name, body):
         p = self.d / name; p.write_text("#!/bin/sh\n" + body + "\n"); p.chmod(0o755)
@@ -35,6 +35,9 @@ class Line(unittest.TestCase):
         for chip, says in (("Apple M1 Pro", "M1 Pro"), ("Apple M4", "M4"), ("Intel(R) Core(TM) i5", "Intel")):
             self.tool("sysctl", f'echo "{chip}"'); self.refused(says)
         self.tool("uname", "echo Linux"); self.refused("in macOS")
+
+    def test_a_translated_terminal_is_still_an_m1(self):
+        self.tool("sysctl", 'echo "VirtualApple @ 2.50GHz"'); self.tool("arch", 'echo "Apple M1"'); self.assertEqual(self.line()[0], 0)
 
     def test_another_installer_is_not_started(self):
         self.sum = "b" * 64; self.refused("published with")

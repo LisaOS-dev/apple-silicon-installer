@@ -58,6 +58,10 @@ class Model(unittest.TestCase):
         self.refused(provenance(model("j313ap", chip="t8112")), "j313ap", M1)
         self.refused(provenance(model("j313ap")), "j313ap", 0x8112)
 
+    def test_a_name_is_only_a_name(self):
+        for name in ("a?b", "a#b", "a%2fb", "a b", "a/b", ".a", "", "é.zip"):
+            self.refused(provenance(model("j313ap"), package=dict(PACKAGE, name=name)), "j313ap", M1)
+
     def test_a_malformed_word_opens_nothing(self):
         for p in ([], {"macInstaller": []}, provenance("j313ap"), provenance(model("j313ap"), package=None),
                   provenance(model("j313ap"), package=dict(PACKAGE, sha256="x")), provenance(model("j313ap"), package=dict(PACKAGE, name="../x")),

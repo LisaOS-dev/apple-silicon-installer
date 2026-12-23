@@ -139,5 +139,12 @@ class Signed(unittest.TestCase):
                 with self.subTest(name=name, value=value):
                     r = Release(); files = r.files(); files[name] = value; self.refused(r, name.split(".")[0], files=files)
 
+class OneMeaning(unittest.TestCase):
+    def test_a_key_said_twice_and_a_number_that_is_none_are_refused(self):
+        import lisa_signed
+        for raw in (b'{"a": 1, "a": 2}', b'{"a": NaN}', b'{"a": Infinity}', b"\xff"):
+            with self.assertRaises(ValueError): lisa_signed.read_json(raw)
+        self.assertEqual(lisa_signed.read_json(b'{"a": [1]}'), {"a": [1]})
+
 if __name__ == "__main__":
     unittest.main()

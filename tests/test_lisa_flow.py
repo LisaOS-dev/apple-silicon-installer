@@ -21,6 +21,7 @@ class FakeMac:
         self.rows, self.cut, self.acts, self.made = copy.deepcopy(BEFORE), cut, 0, 0
         self.startup, self.healthy, self.files, self.room = "macOS", True, True, True
         self.written, self.copy, self.booter, self.grows, self.log = None, None, False, True, []
+        self.stores = {}
 
     def _act(self, name, *halves):
         self.log.append(name)
@@ -47,15 +48,23 @@ class FakeMac:
     def create(self, after, part):
         at = self._row(after); self.made += 1
         new = row(f"U{self.made}", part["type"], at["offset"] + at["size"], part["size"])
-        self._act("create " + part["name"], lambda: self.rows.append(new))
+        halves = [lambda: self.rows.append(new)]
+        if part["type"] == "Apple_APFS":
+            halves.append(lambda: self.stores.update({new["uuid"]: dict(container="C-" + new["uuid"], stores=[new["uuid"]], groups=[], volumes=[["V-" + new["uuid"], part["label"]]])}))
+        self._act("create " + part["name"], *halves)
         if self.booter: self.rows.append(row(f"B{self.made}", "Apple_Boot", new["offset"] + new["size"], 134217728))
     def remove(self, gone):
         r = self._row(gone["uuid"])
         halves = [lambda: (self.rows.remove(r), r["type"] == "EFI" and setattr(self, "copy", None))]
-        if r["type"] == "Apple_APFS": halves.insert(0, lambda: r.update(type="Apple_HFS"))
+        # Measured on macOS 27.2.1 (probe 7): emptied, then for a moment another
+        # type under another identity, then gone.
+        if r["type"] == "Apple_APFS": halves[:0] = [lambda: self.stores.pop(gone["uuid"], None), lambda: r.update(type="Apple_KFS", uuid="K-" + r["uuid"])]
         self._act("remove", *halves)
+    def inside(self, uuid): return copy.deepcopy(self.stores.get(uuid))
     def write(self, created, record):
-        def half(): self.written = None; self.copy = copy.deepcopy(record)
+        def half():
+            self.written = None; self.copy = copy.deepcopy(record); stub = self.stores[created[0]["uuid"]]
+            stub["volumes"][0][1] = "Lisa - Data"; stub["volumes"].append(["V-S", "Lisa"]); stub["groups"] = ["G"]
         self._act("write", half, lambda: setattr(self, "written", [c["uuid"] for c in created]))
     def choose_start(self, created): self._act("start", lambda: setattr(self, "startup", "Lisa"))
     def macos_is_startup(self): return self.startup == "macOS"
@@ -80,9 +89,9 @@ class Install(Base):
 
     def test_an_installed_mac_is_undone(self):
         mac = FakeMac(); flow = self.flow(mac); flow.install("I", PLAN)
-        with self.assertRaises(Refused): flow.undo()
+        with self.assertRaises(Refused): flow.undo(flow.going())
         self.assertEqual(len(mac.table()), 7)
-        mac.startup = "macOS"; flow.undo()
+        mac.startup = "macOS"; flow.undo(flow.going())
         self.assertEqual(mac.table(), BEFORE); self.assertFalse(flow.record.exists())
         flow.install("II", PLAN); self.installed(mac, flow)
 
@@ -95,7 +104,7 @@ class Install(Base):
             with self.subTest(cut):
                 mac = FakeMac(cut); flow = self.flow(mac)
                 with self.assertRaises(PowerCut): flow.install("I", PLAN)
-                mac.cut = None; flow = self.flow(mac, fresh=False); flow.resume(); self.installed(mac, flow)
+                mac.cut = None; flow = self.flow(mac, fresh=False); flow.resume(flow.going()); self.installed(mac, flow)
 
     def test_a_second_cut_while_finishing_is_finished_or_undone(self):
         for cut in self.cuts():
@@ -106,13 +115,13 @@ class Install(Base):
                     with self.assertRaises(PowerCut): flow.install("I", PLAN)
                     mac.cut = mac.acts + again
                     with self.subTest(cut=cut, again=again, undone=undone):
-                        try: flow.resume(); ended = True
+                        try: flow.resume(flow.going()); ended = True
                         except PowerCut: ended = False
                         mac.cut = None; flow = self.flow(mac, fresh=False)
                         if undone:
-                            mac.startup = "macOS"; flow.undo(); self.assertEqual(mac.table(), BEFORE)
+                            mac.startup = "macOS"; flow.undo(flow.going()); self.assertEqual(mac.table(), BEFORE)
                         else:
-                            flow.resume(); self.installed(mac, flow)
+                            flow.resume(flow.going()); self.installed(mac, flow)
                     if ended: break
                     again += 1
 
@@ -124,10 +133,10 @@ class Install(Base):
                 with self.assertRaises(PowerCut): flow.install("I", PLAN)
                 mac.startup, mac.cut = "macOS", mac.acts + again
                 with self.subTest(cut=cut, again=again):
-                    try: flow.undo(); ended = True
+                    try: flow.undo(flow.going()); ended = True
                     except PowerCut: ended = False
                     mac.cut = None
-                    if not ended: self.flow(mac, fresh=False).undo()
+                    if not ended: (lambda f: f.undo(f.going()))(self.flow(mac, fresh=False))
                     self.assertEqual(mac.table(), BEFORE); self.assertFalse(flow.record.exists())
                 if ended: break
                 again += 1
@@ -151,7 +160,7 @@ class Install(Base):
             with self.assertRaises(PowerCut): flow.install("I", PLAN)
             mac.cut, mac.healthy, log = None, False, list(mac.log)
             for act in (flow.resume, flow.undo):
-                with self.assertRaises(Refused): act()
+                with self.assertRaises(Refused): act(flow.going())
             self.assertEqual(mac.log, log)
 
     def test_a_partition_nobody_asked_for_stops_it(self):
@@ -163,27 +172,86 @@ class Install(Base):
         mac = FakeMac(5); flow = self.flow(mac)
         with self.assertRaises(PowerCut): flow.install("I", PLAN)
         mac.cut = None; mac.rows.append(row("OTHER", "Linux Filesystem", 450 * G, G))
-        with self.assertRaises(Unexplained): flow.resume()
+        with self.assertRaises(Unexplained): flow.resume(flow.going())
         self.assertIn("OTHER", [r["uuid"] for r in mac.table()])
 
     def test_a_container_that_will_not_grow_is_said_and_can_be_tried_again(self):
         mac = FakeMac(); flow = self.flow(mac); flow.install("I", PLAN); mac.startup, mac.grows = "macOS", False
-        with self.assertRaises(OSError): flow.undo()
+        with self.assertRaises(OSError): flow.undo(flow.going())
         self.assertEqual(mac.table(), [BEFORE[0], dict(BEFORE[1], size=400 * G), BEFORE[2]]); self.assertTrue(flow.record.exists())
-        mac.grows = True; flow.undo(); self.assertEqual(mac.table(), BEFORE)
+        mac.grows = True; flow.undo(flow.going()); self.assertEqual(mac.table(), BEFORE)
 
     def test_a_begun_undo_is_not_turned_into_an_install(self):
         mac = FakeMac(6); flow = self.flow(mac)
         with self.assertRaises(PowerCut): flow.install("I", PLAN)
         mac.cut = mac.acts + 1
-        with self.assertRaises(PowerCut): flow.undo()
+        with self.assertRaises(PowerCut): flow.undo(flow.going())
         mac.cut = None
-        with self.assertRaises(Refused): flow.resume()
-        flow.undo(); self.assertEqual(mac.table(), BEFORE)
+        with self.assertRaises(Refused): flow.resume(flow.going())
+        flow.undo(flow.going()); self.assertEqual(mac.table(), BEFORE)
 
     def test_resume_of_a_finished_install_does_nothing(self):
         mac = FakeMac(); flow = self.flow(mac); flow.install("I", PLAN); log = list(mac.log)
-        flow.resume(); self.assertEqual(mac.log, log)
+        flow.resume(flow.going()); self.assertEqual(mac.log, log)
+
+class NotOurs(Base):
+    """ASTRA's cases of 23 December: nothing leaves the disk on a guess."""
+    def stopped(self, cut):
+        mac = FakeMac(cut); flow = self.flow(mac)
+        with self.assertRaises(PowerCut): flow.install("INSTALL-1", PLAN)
+        mac.cut = None; return mac, flow
+
+    def left_alone(self, mac, flow, uuid):
+        rows, log = mac.table(), list(mac.log)
+        for act in (flow.resume, flow.undo):
+            with self.assertRaises(Unexplained): act(flow.going())
+        self.assertEqual((mac.table(), mac.log), (rows, log)); self.assertIn(uuid, [r["uuid"] for r in rows])
+
+    def test_a_same_sized_partition_elsewhere_in_the_gap(self):
+        mac, flow = self.stopped(2); mac.rows.append(row("OTHER", "Apple_APFS", 402 * G, G * 5 // 2)); self.left_alone(mac, flow, "OTHER")
+
+    def test_a_same_sized_container_in_the_same_place_with_another_name(self):
+        mac, flow = self.stopped(2); mac.rows.append(row("OTHER", "Apple_APFS", 401 * G, G * 5 // 2))
+        mac.stores["OTHER"] = dict(container="X", stores=["OTHER"], groups=[], volumes=[["V", "Photos"]]); self.left_alone(mac, flow, "OTHER")
+
+    def test_what_was_not_on_the_confirmed_list_stays(self):
+        mac, flow = self.stopped(3); self.assertEqual([r["uuid"] for r in flow.going()], ["U1"]); rows = mac.table()
+        for act in (flow.resume, flow.undo):
+            with self.assertRaises(Unexplained): act([])
+        self.assertEqual(mac.table(), rows); flow.undo(flow.going()); self.assertEqual(mac.table(), BEFORE)
+
+    def test_a_partition_that_became_another_kind_during_an_undo(self):
+        mac = FakeMac(); flow = self.flow(mac); flow.install("I", PLAN); mac.startup, mac.cut = "macOS", mac.acts
+        with self.assertRaises(PowerCut): flow.undo(flow.going())
+        mac.cut = None; mac._row("U4")["type"] = "Apple_APFS"
+        with self.assertRaises(Unexplained): flow.undo(flow.going())
+        self.assertIn("U4", [r["uuid"] for r in mac.table()])
+
+    def test_a_container_that_is_not_the_one_made_or_holds_more(self):
+        for change in (lambda s: s.update(container="OTHER"), lambda s: s["volumes"].append(["V-NEW", "Photos"]), lambda s: s["volumes"].pop(),
+                       lambda s: s.update(groups=["OTHER"]), lambda s: s["stores"].append("SECOND"), lambda s: s["volumes"][0].__setitem__(0, "V-OTHER")):
+            mac = FakeMac(); flow = self.flow(mac); flow.install("I", PLAN); mac.startup = "macOS"; change(mac.stores["U1"]); log = list(mac.log)
+            for act in (flow.undo, lambda going: flow.start_again()):
+                with self.assertRaises(Unexplained): act(flow.going())
+            self.assertEqual(mac.log, log)
+        mac = FakeMac(); flow = self.flow(mac); flow.install("I", PLAN); mac.startup = "macOS"; mac.stores.pop("U1")
+        with self.assertRaises(Unexplained): flow.undo(flow.going())
+
+    def test_a_replaced_startup_after_the_copy_is_not_started(self):
+        probe = FakeMac(); self.flow(probe).install("I", PLAN)
+        mac, flow = self.stopped(probe.acts - 2); self.assertEqual(flow.record.stopped_at(), "start"); mac.stores["U1"]["container"] = "OTHER"
+        with self.assertRaises(Unexplained): flow.resume(flow.going())
+        self.assertEqual(mac.startup, "macOS")
+
+    def test_starting_again_needs_the_whole_install(self):
+        mac = FakeMac(); flow = self.flow(mac); flow.install("I", PLAN); mac.startup = "macOS"; flow.start_again(); self.assertEqual(mac.startup, "Lisa")
+        mac.startup, mac.cut = "macOS", mac.acts + 2
+        with self.assertRaises(PowerCut): flow.undo(flow.going())
+        mac.cut = None
+        with self.assertRaises(Refused): flow.start_again()
+        mac = FakeMac(); flow = self.flow(mac); flow.install("I", PLAN); mac.startup = "macOS"; mac.rows.remove(mac._row("U3"))
+        with self.assertRaises(Unexplained): flow.start_again()
+        self.assertEqual(mac.startup, "macOS")
 
 if __name__ == "__main__":
     unittest.main()
