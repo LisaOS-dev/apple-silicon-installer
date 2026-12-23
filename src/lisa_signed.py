@@ -108,10 +108,26 @@ def _whole(value, least=0):
     return isinstance(value, int) and not isinstance(value, bool) and value >= least
 
 
+def _once(pairs):
+    value = dict(pairs)
+    if len(value) != len(pairs):
+        raise ValueError("a key is said twice")
+    return value
+
+
+def _no_number(text):
+    raise ValueError(f"{text} is no number")
+
+
+def read_json(raw):
+    """JSON with one meaning, or ValueError."""
+    return json.loads(raw.decode("utf-8"), object_pairs_hook=_once, parse_constant=_no_number)
+
+
 def _envelope(raw, kind, name):
     """The signed body and its signatures, shaped, dated by itself and not yet believed."""
     try:
-        value = json.loads(raw.decode("utf-8"))
+        value = read_json(raw)
         signed, signatures = value["signed"], value["signatures"]
         _need(set(value) == {"signed", "signatures"} and isinstance(signatures, list)
               and signed["_type"] == kind and signed["specVersion"] == "1.0", f"{name} is not a {kind}")

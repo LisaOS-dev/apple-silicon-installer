@@ -13,11 +13,12 @@ os.environ["DISTRO_DOCS"] = "https://docs.lisaos.dev/system/install"
 
 import lisa_apple, lisa_release
 from lisa_flow import Flow
-from lisa_preflight import BACKUP_AGE, ENDING, GB, Refused, local, package, shrink
+from lisa_preflight import ENDING, GB, Refused, attended, known, local, package, shrink
 from lisa_record import DIRECTORY, Record, Unexplained
-from lisa_signed import NotSigned
+from lisa_signed import NotSigned, read_json
 
 MIB = 1 << 20
+HERE = os.path.dirname(os.path.abspath(__file__))
 STUB = 2500 * 1000 ** 2 // MIB * MIB
 TYPES = {"EFI": "EFI", "Linux": "Linux Filesystem"}
 UNFINISHED = ("The install is not finished. Run the same line again to finish it, "
@@ -84,32 +85,34 @@ class Program:
         self.mac = lisa_mac.RealMac(self.dutil, name)
         self.names = {self.container: "macOS"}
 
-    def judge(self):
+    def facts(self):
         import lisa_mac, main
         pins = self.pins()
         ipsw = next(i for i in main.IPSW_VERSIONS if i.version == pins["version"])
         old = main.split_ver
-        known = (self.sysinfo.device_class in pins["boards"]
-                 and old(ipsw.min_iboot) <= old(self.sysinfo.sys_firmware)
-                 and old(ipsw.min_macos) <= old(self.sysinfo.macos_ver)
-                 and old(ipsw.min_sfr) <= old(self.sysinfo.sfr_full_ver or "0"))
-        facts = lisa_mac.facts(self.sysinfo, self.cur_os.admin_users, self.mac, self.container, known, has_backup=False)
-        if not (facts.backup_age is not None and 0 <= facts.backup_age <= BACKUP_AGE):
-            import dataclasses
-            facts = dataclasses.replace(facts, has_backup=self.person.yes(
-                "The installer finds no Time Machine backup from the last day. Do you have another backup of this Mac?"))
-        local(facts)
+        firmware = (self.sysinfo.device_class in pins["boards"]
+                    and old(ipsw.min_iboot) <= old(self.sysinfo.sys_firmware)
+                    and old(ipsw.min_macos) <= old(self.sysinfo.macos_ver)
+                    and old(ipsw.min_sfr) <= old(self.sysinfo.sfr_full_ver or "0"))
+        return lisa_mac.Facts(self.sysinfo, self.cur_os.admin_users, self.mac, self.container, firmware, lambda: self.person.yes(
+            "The installer finds no Time Machine backup from the last day. Do you have another backup of this Mac?"))
+
+    def here(self):
+        """An install that was begun goes on only on a Mac it can go on with."""
+        facts = self.facts()
+        known(facts)
+        attended(facts)
 
     @staticmethod
     def pins():
-        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "lisa_apple.json")) as f:
+        with open(os.path.join(HERE, "lisa_apple.json")) as f:
             return json.load(f)
 
     # -- the release and its files -------------------------------------------
 
     def release(self, test):
         self.base = self.origin + (f"/test/{self.sysinfo.device_class}" if test else "")
-        with open("trusted-root.json", "rb") as f:
+        with open(os.path.join(HERE, "trusted-root.json"), "rb") as f:
             root = f.read()
         self.person.say("Checking the release's signatures")
         body, words = lisa_release.provenance(self.base, root, int(time.time()))
@@ -131,12 +134,20 @@ class Program:
         pins = self.pins()
         want = {n: pins["files"][n] for n in pins["boards"][self.sysinfo.device_class]}
         apple = os.path.join(self.downloads, os.path.basename(pins["url"]))
+        if os.path.exists(apple):
+            try:
+                lisa_apple.check(apple, want)
+            except lisa_apple.NotApples:
+                os.unlink(apple)  # spoiled on this disk since; it is fetched again
         if not os.path.exists(apple):
             import urlcache
             self.person.say("Downloading this Mac's startup files from Apple")
             lisa_apple.keep(zipfile.ZipFile(urlcache.URLCache(pins["url"])), want, apple, self.person.tell)
-        with zipfile.ZipFile(path) as z:
-            template = json.loads(z.read("installer_data.json"))
+        try:
+            with zipfile.ZipFile(path) as z:
+                template = read_json(z.read("installer_data.json"))
+        except (KeyError, ValueError, zipfile.BadZipFile) as error:
+            raise NotSigned(f"the package cannot be read: {error!r}")
         self.mac.kept = (lambda: lisa_release.check(path, word["length"], word["sha256"]), lambda: lisa_apple.check(apple, want))
         import lisa_contents
         self.mac.contents = lisa_contents.Contents(self.sysinfo, self.dutil, self.osinfo, self.cur_os, template, path,
@@ -153,21 +164,26 @@ class Program:
         self.look()
         flow = Flow(self.mac, self.record, self.person.say)
         if self.record.exists():
-            value = self.record.load()
+            value = flow.ready()
+            self.here()
             if ["start", "done"] in value["steps"]:
                 self.person.say("Lisa is already installed on this Mac. Its last step can be done again.")
                 self.files(value["plan"]["package"], value["plan"]["base"])
                 if self.person.yes("Set this Mac to start Lisa again?"):
-                    self.mac.choose_start(value["created"])
+                    flow.start_again()
                     self.mac.contents.last_step()
                 return
             self.person.say("An install on this Mac stopped before its end.")
+            going = flow.going()
+            if going:
+                self.person.say("These unfinished partitions are made again:")
+                self.person.show(self.numbered(going))
             if not self.person.yes("Finish it now?"):
                 return self.person.say(UNFINISHED)
             self.files(value["plan"]["package"], value["plan"]["base"])
-            flow.resume()
+            flow.resume(going)
             return self.finish()
-        self.judge()
+        local(self.facts())
         word = self.release(test)
         downloads = word["length"] + self.wanted_from_apple()
         space = self.mac.space(self.container)
@@ -197,14 +213,30 @@ class Program:
         if not self.record.exists():
             raise Refused("No install of Lisa is recorded on this Mac.", "There is nothing to undo.")
         self.look()
-        made = {r["uuid"] for r in self.record.load()["created"]}
+        attended(self.facts())
+        flow = Flow(self.mac, self.record, self.person.say)
+        going = flow.going()
         self.person.say("These are removed, with everything in Lisa on this Mac:")
-        self.person.show(shown([r for r in self.mac.table() if r["uuid"] in made], self.names))
+        self.person.show(self.numbered(going))
         if not self.person.yes("Everything you keep in Lisa on this Mac will be lost. Remove it?"):
             return self.person.say("Nothing was removed.")
-        Flow(self.mac, self.record, self.person.say).undo()
+        flow.undo(going)
         self.forget()
         self.person.say("macOS has its space back.")
+
+    def state(self):
+        """Where a program that ended early leaves this Mac."""
+        try:
+            value = self.record.load()
+        except Unexplained:
+            return "Nothing more was changed."
+        if value.get("undoing"):
+            return "Lisa is not removed yet. Run the undo line again to finish it: add `-s -- undo` after `sh`."
+        return "Lisa is still installed on this Mac." if ["start", "done"] in value["steps"] else UNFINISHED
+
+    @staticmethod
+    def numbered(rows):
+        return [f"  {r['type']:<20}{r['size'] / GB:9.1f} GB  {r['uuid']}" for r in rows]
 
     def forget(self):
         """The downloads are this program's own and are not kept after it."""
@@ -241,7 +273,7 @@ class Program:
             said = "The network or the disk did not answer."
         self.person.error(said)
         if self.record.exists():
-            self.person.say(UNFINISHED)
+            self.person.say(self.state())
         else:
             self.forget()
             self.person.say(ENDING)
@@ -274,6 +306,8 @@ class Terminal:
 
     def size(self, least, most):
         low, high = -(-least // GB), most // GB
+        if low > high:  # room for Lisa and no whole gigabyte to choose
+            return least
         while True:
             said = self.u.input_prompt(f"How many GB for Lisa, {low} to {high}? [{high}] ").strip() or str(high)
             if said.isdigit() and low <= int(said) <= high:

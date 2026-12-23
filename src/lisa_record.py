@@ -15,6 +15,8 @@ FIELDS = ("uuid", "type", "offset", "size")
 # What a Mac starts and recovers with: never made, moved or removed here.
 APPLE_ONLY = ("Apple_APFS_ISC", "Apple_APFS_Recovery")
 
+EMPTIED = "Apple_KFS"
+STUB_VOLUMES = ("Lisa", "Lisa - Data", "Preboot", "Recovery")
 
 class Unexplained(Exception):
     """The disk is not as the record says; nothing further is done to it."""
@@ -87,6 +89,46 @@ def _overlaps(a, b):
     return a["offset"] < b["offset"] + b["size"] and b["offset"] < a["offset"] + a["size"]
 
 
+def begun(record, uuid):
+    return any(name == f"undo:{uuid}" for name, _ in record["steps"])
+
+
+def still_here(record, made, now):
+    """The partition `made` as the disk has it now, or None.
+
+    An emptied container is for a moment another type under another identity,
+    in its own place (measured on macOS 27.2.1); only then is it known by that.
+    """
+    for row in now:
+        if row["uuid"] == made["uuid"]:
+            return row
+        if made["type"] == "Apple_APFS" and begun(record, made["uuid"]) and row["type"] == EMPTIED \
+                and (row["offset"], row["size"]) == (made["offset"], made["size"]):
+            return row
+    return None
+
+
+def same_inside(record, made, inside):
+    """Raise Unexplained unless the container in `made` is the one this
+    install made there, holding what it put in and nothing else."""
+    uuid = made["uuid"]
+    _need(uuid in record.get("inside", {}), f"the record does not say what is in {uuid}")
+    known, going = record["inside"][uuid], begun(record, uuid)
+    if inside is None:
+        return _need(known is None or going, f"the container in {uuid} is gone")
+    _need(known is not None and inside["container"] == known["container"] and inside["stores"] == known["stores"],
+          f"{uuid} holds another container")
+    here, made_in = {v for v, _ in inside["volumes"]}, {v for v, _ in known["volumes"]}
+    steps = [s for s in record["steps"] if s[0] == "write" or s[0].startswith("create:")]
+    if steps and steps[-1] == ["write", "started"]:  # stopped while its volumes were being made
+        strange = [n for v, n in inside["volumes"] if v not in made_in and n not in STUB_VOLUMES]
+        _need(not strange and len(here) <= len(STUB_VOLUMES), f"{uuid} holds {strange}")
+    else:
+        groups, own = set(inside["groups"]), set(known["groups"])
+        _need((here <= made_in and groups <= own) if going else (here == made_in and groups == own),
+              f"the volumes in {uuid} are not the ones made there")
+
+
 def undo_plan(record, now, disk, efi_copy=None):
     """The partitions to remove, last made first; Unexplained when any of them
     is not exactly what the record says this installer made.
@@ -107,18 +149,17 @@ def undo_plan(record, now, disk, efi_copy=None):
         _need(agrees, "the copy on the EFI partition contradicts the record")
     _macos(record, now)
     found = _by_uuid(now, "the disk")
-    begun = {name for name, _ in record["steps"]}
-    for uuid, row in created.items():
-        if uuid in found:
-            # diskutil changes a container's type before it takes it out of the table.
-            half_out = f"undo:{uuid}" in begun and found[uuid]["type"] not in APPLE_ONLY
-            _need(found[uuid] == (dict(row, type=found[uuid]["type"]) if half_out else row),
-                  f"partition {uuid} is not as it was made")
+    going = []
+    for uuid, row in reversed(created.items()):
+        here = still_here(record, row, found.values())
+        if here is None:
+            _need(begun(record, uuid), f"partition {uuid} is gone and this installer did not remove it")
         else:
-            _need(f"undo:{uuid}" in begun, f"partition {uuid} is gone and this installer did not remove it")
+            _need(here["uuid"] != uuid or here == row, f"partition {uuid} is not as it was made")
+            going.append(here)
         for other in found.values():
-            _need(other["uuid"] == uuid or not _overlaps(row, other), f"{other['uuid']} is where {uuid} was made")
-    return [found[row["uuid"]] for row in reversed(record["created"]) if row["uuid"] in found]
+            _need(other is here or not _overlaps(row, other), f"{other['uuid']} is where {uuid} was made")
+    return going
 
 
 def grow_limit(record, now, disk_end):
@@ -184,13 +225,15 @@ class Record:
             os.mkdir(self.directory, 0o700)
         self._save(dict(install=install, disk=disk, before=before, container=container, plan=plan or {}, created=[], steps=[]))
 
-    def step(self, name, state, created=None, removed=None):
+    def step(self, name, state, created=None, removed=None, inside=None):
         value = self.load()
         last = value["steps"][-1] if value["steps"] else None
         _need(state == "started" or (state == "done" and last == [name, "started"]), f"{name} was never started")
         value["steps"].append([name, state])
         if created:
             value["created"].append({k: created[k] for k in FIELDS})
+        if inside is not None:
+            value["inside"] = dict(value.get("inside", {}), **inside)
         if removed:
             value["gone"] = value.get("gone", []) + [r for r in value["created"] if r["uuid"] == removed]
             value["created"] = [r for r in value["created"] if r["uuid"] != removed]

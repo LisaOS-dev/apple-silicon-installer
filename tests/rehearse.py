@@ -7,7 +7,7 @@ script makes, never on a Mac's disk (docs /system/install, M1 Macs, The proof).
 
 It ends the program before and after every act and in the middle of the long
 ones, starts it again to finish or to undo, and compares the partition table.
-Nothing of Lisa's is written into the partitions here.
+The startup volumes are made as an install makes them and stay empty.
 """
 import json, os, pathlib, signal, subprocess, sys, threading, time
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "src"))
@@ -46,7 +46,13 @@ class Rehearsal(RealMac):
     def grow(self, *a): self._act(lambda: RealMac.shrink(self, *a))
     def create(self, *a): self._act(lambda: RealMac.create(self, *a))
     def remove(self, *a): self._act(lambda: RealMac.remove(self, *a))
-    def write(self, created, record): self._act(lambda: None)
+    def write(self, created, record): self._act(lambda: self._volumes(created))
+    def _volumes(self, created):
+        """Upstream's own volumes for a startup container; no file in them."""
+        import stub
+        part = self.part(created[0]["uuid"]); part.label = "Lisa"
+        ins = stub.StubInstaller.__new__(stub.StubInstaller); ins.dutil = self.dutil
+        ins.prepare_volume(part)
     def choose_start(self, created): self._act(lambda: None)
     def macos_is_startup(self): return True
     def check_room(self, uuid, size): assert self.space(uuid).smallest <= size
@@ -62,7 +68,7 @@ def child(name, folder, what, cut, during):
         size = (macos["size"] - sum(p["size"] for p in PARTS) - 5 * MIB) // MIB * MIB
         flow.install("rehearsal", dict(container=macos["uuid"], size=size, parts=PARTS, seen=now))
     else:
-        getattr(flow, what)()
+        getattr(flow, what)(flow.going())
     print("ACTS", mac.acts)
 
 

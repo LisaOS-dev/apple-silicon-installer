@@ -16,7 +16,8 @@ main() {
     stop() { printf '%s\nNo partitions were changed.\n' "$1" >&2; exit 1; }
 
     [ "$(uname -s)" = Darwin ] || stop "This installer runs in macOS, on the Mac Lisa goes on."
-    chip=$(sysctl -n machdep.cpu.brand_string 2>/dev/null || :)
+    # A Terminal opened with Rosetta is told of another processor.
+    chip=$(arch -arm64 sysctl -n machdep.cpu.brand_string 2>/dev/null || sysctl -n machdep.cpu.brand_string 2>/dev/null || :)
     case "$chip" in
         "Apple M1") ;;
         "Apple "*) stop "Lisa is not open for the $chip yet. It installs on M1 Macs first." ;;

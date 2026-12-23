@@ -2,6 +2,7 @@
 """Everything that can refuse, before the first change to the disk
 (docs /system/install, M1 Macs). It judges facts it is given; lisa_mac reads them."""
 from dataclasses import dataclass
+import re
 
 ENDING = "No partitions were changed."
 GB = 1000 ** 3
@@ -54,23 +55,10 @@ def _refuse_if(wrong, why, todo):
 
 def local(mac):
     """What this Mac itself says, cheapest first; nothing is downloaded yet."""
-    _refuse_if(mac.board not in BOARDS or mac.chip != M1,
-               "This is not an M1 Mac this installer knows.", "Lisa for other Macs has its own installer.")
-    _refuse_if(tuple(mac.macos) < OLDEST_MACOS, "Lisa needs macOS 13.5 or newer on this Mac.",
-               "Update macOS in System Settings, then run this line again.")
-    _refuse_if(not mac.firmware_known, "This macOS is not one the installer has firmware for.",
-               "Update macOS in System Settings, then run this line again.")
-    _refuse_if("recovery" in mac.started.lower(), "This Mac is started in Recovery.",
-               "Restart into macOS and run this line there.")
-    _refuse_if(mac.started != "macOS", "The installer cannot tell how this Mac was started.",
-               "Restart into macOS and run this line again.")
-    _refuse_if(not mac.person, "Nobody is signed in at this Mac's own screen.",
-               "Sign in there as an administrator, then run this line again.")
-    _refuse_if(not mac.owner, f"{mac.person} is not an administrator who owns the startup volume.",
-               "Sign in as the person who set up this Mac.")
-    _refuse_if(mac.power not in ("none", "adapter"), "This Mac runs on its battery.",
-               "Connect the power adapter.")
-    recent = mac.backup_age is not None and 0 <= mac.backup_age <= BACKUP_AGE
+    known(mac)
+    attended(mac)
+    age = mac.backup_age
+    recent = age is not None and 0 <= age <= BACKUP_AGE
     _refuse_if(not (recent or mac.has_backup), "There is no Time Machine backup from the last day.",
                "Back up this Mac first.")
     _refuse_if(mac.partitions + 4 > MOST_PARTITIONS, "This Mac's disk has too many partitions.",
@@ -81,10 +69,35 @@ def local(mac):
                "Wait until System Settings says it is done.")
 
 
+def known(mac):
+    """A Mac, a macOS and a firmware the installer has files for."""
+    _refuse_if(mac.board not in BOARDS or mac.chip != M1,
+               "This is not an M1 Mac this installer knows.", "Lisa for other Macs has its own installer.")
+    _refuse_if(tuple(mac.macos) < OLDEST_MACOS, "Lisa needs macOS 13.5 or newer on this Mac.",
+               "Update macOS in System Settings, then run this line again.")
+    _refuse_if(not mac.firmware_known, "This macOS is not one the installer has firmware for.",
+               "Update macOS in System Settings, then run this line again.")
+
+
+def attended(mac):
+    """Started into macOS, on power, with its owner at the screen; asked
+    before every change, an undo's too."""
+    _refuse_if("recovery" in mac.started.lower(), "This Mac is started in Recovery.",
+               "Restart into macOS and run this line there.")
+    _refuse_if(mac.started != "macOS", "The installer cannot tell how this Mac was started.",
+               "Restart into macOS and run this line again.")
+    _refuse_if(not mac.person, "Nobody is signed in at this Mac's own screen.",
+               "Sign in there as an administrator, then run this line again.")
+    _refuse_if(not mac.owner, f"{mac.person} is not an administrator who owns the startup volume.",
+               "Sign in as the person who set up this Mac.")
+    _refuse_if(mac.power not in ("none", "adapter"), "This Mac runs on its battery.",
+               "Connect the power adapter.")
+
+
 def _is_package(value):
     try:
         name, sha = value["name"], value["sha256"]
-        return (isinstance(name, str) and name and "/" not in name and not name.startswith(".")
+        return (isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9._-]*", name)
                 and isinstance(sha, str) and len(sha) == 64 and set(sha) <= set("0123456789abcdef")
                 and all(type(value[k]) is int and value[k] > 0 for k in ("length", "installed")))
     except (KeyError, TypeError):

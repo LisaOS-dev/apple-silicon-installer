@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 """What goes into the partitions, by upstream's own installers for the stub
 and the system, fed from files already kept and checked on this disk."""
-import copy, json, os, shutil, subprocess, unicodedata
+import copy, json, os, shutil, subprocess, unicodedata, zipfile
 
 import asahi_firmware.core
 import main, osinstall, stub
@@ -20,7 +20,7 @@ class Contents(main.InstallerMain):
 
     def _stub(self, mac, created):
         self.part = mac.part(created[0]["uuid"])
-        self.part.label = self.part.label or NAME
+        self.part.label = NAME  # until now it carried the install's own
         self.ins = stub.StubInstaller(self.sysinfo, self.dutil, self.osinfo)
 
     def write(self, mac, created, record):
@@ -33,7 +33,7 @@ class Contents(main.InstallerMain):
         self.ins.install_files(self.cur_os)
 
         self.osins = osinstall.OSInstaller(self.dutil, None, dict(self.template, package=self.package))
-        self.osins.load_package()
+        self.osins.pkg = zipfile.ZipFile(self.package)  # kept and checked; load_package only knows its own folder
         self.osins.part_info = [mac.part(row["uuid"]) for row in created[1:]]
         for part, info in zip(self.template["partitions"], self.osins.part_info, strict=True):
             if part["type"] == "EFI":

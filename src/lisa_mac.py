@@ -5,7 +5,7 @@ identity at that moment; a name like disk0s4 is never kept."""
 import json, os, plistlib, re, subprocess, time
 
 import lisa_apple
-from lisa_preflight import KEPT_FREE, Mac, Refused, Space
+from lisa_preflight import KEPT_FREE, Refused, Space
 from lisa_record import Unexplained
 
 # What diskutil is asked for, by what it then calls the partition. `%Linux%`
@@ -78,6 +78,13 @@ class RealMac:
         return Space(size=part.size, free=part.container["CapacityFree"],
                      smallest=self.dutil.get_resize_limits(part.name)["MinimumSizePreferred"])
 
+    def inside(self, uuid):
+        """The container in a partition and its volumes, or None."""
+        c = self.part(uuid).container
+        return c and dict(container=c["APFSContainerUUID"], stores=sorted(s["DiskUUID"] for s in c["PhysicalStores"]),
+                          groups=sorted(g["APFSVolumeGroupUUID"] for g in c["VolumeGroups"]),
+                          volumes=sorted([v["APFSVolumeUUID"], v["Name"]] for v in c["Volumes"]))
+
     # -- the last looks ---------------------------------------------------
 
     def healthy(self, uuid):
@@ -106,7 +113,7 @@ class RealMac:
 
     def create(self, after, part):
         kind = ASKED[part["type"]]
-        how = ("apfs", part["name"]) if kind is None else (kind, "%noformat%")
+        how = ("apfs", part["label"]) if kind is None else (kind, "%noformat%")
         self.dutil.action("addPartition", self.part(after).name, *how, str(part["size"]))
 
     def remove(self, row):
@@ -144,13 +151,19 @@ class RealMac:
         return value if isinstance(value, dict) else {}
 
 
-def facts(sysinfo, owners, mac, container, firmware_known, has_backup, now=None):
-    """Everything `lisa_preflight.local` judges, read from this Mac."""
-    return Mac(
-        board=sysinfo.device_class, chip=sysinfo.chip_id,
-        macos=tuple(int(n) for n in sysinfo.macos_ver.split(".")), firmware_known=firmware_known,
-        started=sysinfo.boot_mode, person=sysinfo.login_user, owner=sysinfo.login_user in (owners or ()),
-        power=power(run("pmset", "-g", "batt").stdout.decode()),
-        backup_age=backup_age(run("tmutil", "latestbackup").stdout.decode(), now or time.time()),
-        has_backup=has_backup, partitions=len(mac.table()), healthy=mac.healthy(container),
-        filevault=filevault(run("fdesetup", "status").stdout.decode()))
+class Facts:
+    """What `lisa_preflight.local` judges, each read or asked only when it
+    comes to it: a Mac that is refused early is asked nothing."""
+    def __init__(self, sysinfo, owners, mac, container, firmware_known, ask):
+        self.board, self.chip = sysinfo.device_class, sysinfo.chip_id
+        self.macos = tuple(int(n) for n in sysinfo.macos_ver.split("."))
+        self.firmware_known, self.started, self.person = firmware_known, sysinfo.boot_mode, sysinfo.login_user
+        self.owner = self.person in (owners or ())
+        self._mac, self._container, self._ask = mac, container, ask
+
+    power = property(lambda self: power(run("pmset", "-g", "batt").stdout.decode()))
+    backup_age = property(lambda self: backup_age(run("tmutil", "latestbackup").stdout.decode(), time.time()))
+    has_backup = property(lambda self: self._ask())
+    partitions = property(lambda self: len(self._mac.table()))
+    healthy = property(lambda self: self._mac.healthy(self._container))
+    filevault = property(lambda self: filevault(run("fdesetup", "status").stdout.decode()))

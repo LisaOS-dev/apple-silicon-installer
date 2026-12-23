@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MIT
 """The signed release this Mac may install, and its files kept on the disk."""
-import hashlib, json, os, time, urllib.error, urllib.request
+import hashlib, os, time, urllib.error, urllib.request
 
-from lisa_signed import NotSigned, verify_release
+from lisa_signed import NotSigned, read_json, verify_release
 
 LINEAGE = ("development", "mx", "desktop")
 ORIGIN = "https://releases.lisaos.dev/channel/v1/" + "/".join(LINEAGE)
@@ -10,9 +10,16 @@ METADATA_LIMIT = 4 << 20
 CHUNK = 1 << 20
 
 
+class OnlyHttps(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not newurl.startswith("https://"):
+            raise urllib.error.HTTPError(newurl, code, "sent away from https", headers, fp)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def fetch(url, start=0):
     request = urllib.request.Request(url, headers={"Range": f"bytes={start}-"} if start else {})
-    return urllib.request.urlopen(request, timeout=60)
+    return urllib.request.build_opener(OnlyHttps).open(request, timeout=60)
 
 
 def metadata(base, fetch=fetch):
@@ -32,15 +39,25 @@ def metadata(base, fetch=fetch):
 def provenance(base, root, now, fetch=fetch):
     """The release's own words, by the digest its signed targets give."""
     body = verify_release(root, metadata(base, fetch), LINEAGE, now)
-    rows = [(n, t) for n, t in body["targets"].items() if t["custom"]["kind"] == "provenance"]
+    try:
+        rows = [(n, t) for n, t in body["targets"].items() if t["custom"]["kind"] == "provenance"]
+        rows = [(n, t["length"], t["hashes"]["sha256"]) for n, t in rows]
+    except (KeyError, TypeError) as error:
+        raise NotSigned(f"targets.json is malformed: {error!r}")
     if len(rows) != 1 or "/" in rows[0][0]:
         raise NotSigned("the release names no provenance")
-    name, target = rows[0]
+    name, length, sha256 = rows[0]
     with fetch(f"{base}/targets/{name}") as answer:
         raw = answer.read(METADATA_LIMIT)
-    if len(raw) != target["length"] or hashlib.sha256(raw).hexdigest() != target["hashes"]["sha256"]:
+    if len(raw) != length or hashlib.sha256(raw).hexdigest() != sha256:
         raise NotSigned(f"{name} is not the file that was signed")
-    return body, json.loads(raw)
+    try:
+        words = read_json(raw)
+    except ValueError as error:
+        raise NotSigned(f"{name} is malformed: {error}")
+    if not isinstance(words, dict):
+        raise NotSigned(f"{name} is malformed")
+    return body, words
 
 
 def check(path, length, sha256):
@@ -57,13 +74,18 @@ def keep(url, path, length, sha256, tell=lambda done, total: None, fetch=fetch, 
     """The whole file on this disk, right to its last byte, or NotSigned.
     A download that stops goes on from where it was."""
     if os.path.exists(path):
-        return check(path, length, sha256)
+        try:
+            return check(path, length, sha256)
+        except NotSigned:
+            os.unlink(path)  # spoiled on this disk since; it is fetched again
     part, tried = path + ".part", 0
     while (have := os.path.getsize(part) if os.path.exists(part) else 0) < length:
         try:
             with fetch(url, have) as answer:
                 if have and answer.status != 206:
                     have = 0
+                if have and not (answer.headers.get("Content-Range") or "").startswith(f"bytes {have}-"):
+                    raise OSError("the answer is for another part of the file")
                 with open(part, "ab" if have else "wb") as f:
                     while have < length and (block := answer.read(min(CHUNK, length - have))):
                         f.write(block)

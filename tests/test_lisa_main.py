@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-import os, pathlib, sys, tempfile, unittest
+import os, pathlib, sys, tempfile, types, unittest
 sys.path[:0] = [str(pathlib.Path(__file__).parent), str(pathlib.Path(__file__).parent.parent / "src")]
 import lisa_main
 from lisa_main import MIB, STUB, Program, after, parts
@@ -48,7 +48,7 @@ class Again(unittest.TestCase):
     def program(self, steps, **extra):
         d = tempfile.TemporaryDirectory(); self.addCleanup(d.cleanup); folder = os.path.join(d.name, "L")
         r = Record(folder, owner=os.getuid()); r.begin("I", {}, [], "M", {}); r._save(dict(r.load(), steps=steps, **extra))
-        p = Program(Person(True), r, folder); p.look = lambda: setattr(p, "mac", None); p.here = lambda: None
+        p = Program(Person(True), r, folder); p.look = lambda: setattr(p, "mac", types.SimpleNamespace(disk=lambda: {})); p.here = lambda: None
         p.files = lambda *a: self.fail("downloaded before the record was read"); return p
 
     def test_a_begun_undo_is_said_before_anything_is_fetched(self):
@@ -56,6 +56,14 @@ class Again(unittest.TestCase):
             p = self.program(steps, undoing=True)
             with self.assertLogs(level="ERROR"): self.assertEqual(p.run([]), 1)
             self.assertIn("being removed", " ".join(p.person.said)); self.assertEqual(p.person.asked, [])
+            self.assertNotIn("same line again", p.person.said[-1]); self.assertIn("undo", p.person.said[-1])
+
+    def test_a_finished_install_is_not_called_unfinished(self):
+        p = self.program([["start", "done"]])
+        def low(): raise Refused("This Mac runs on its battery.", "Connect the power adapter.")
+        p.here = low
+        with self.assertLogs(level="ERROR"): self.assertEqual(p.run([]), 1)
+        self.assertNotIn("not finished", " ".join(p.person.said))
 
 class Endings(unittest.TestCase):
     def setUp(self):
