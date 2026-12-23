@@ -21,7 +21,7 @@ class FakeMac:
         self.rows, self.cut, self.acts, self.made = copy.deepcopy(BEFORE), cut, 0, 0
         self.startup, self.healthy, self.files, self.room = "macOS", True, True, True
         self.written, self.copy, self.booter, self.grows, self.log = None, None, False, True, []
-        self.stores = {}
+        self.stores, self.marks = {}, {}
 
     def _act(self, name, *halves):
         self.log.append(name)
@@ -48,7 +48,7 @@ class FakeMac:
     def create(self, after, part):
         at = self._row(after); self.made += 1
         new = row(f"U{self.made}", part["type"], at["offset"] + at["size"], part["size"])
-        halves = [lambda: self.rows.append(new)]
+        halves = [lambda: (self.rows.append(new), self.marks.update({new["uuid"]: "old " + new["uuid"]}))]
         if part["type"] == "Apple_APFS":
             halves.append(lambda: self.stores.update({new["uuid"]: dict(container="C-" + new["uuid"], stores=[new["uuid"]], groups=[], volumes=[["V-" + new["uuid"], part["label"]]])}))
         self._act("create " + part["name"], *halves)
@@ -61,18 +61,30 @@ class FakeMac:
         if r["type"] == "Apple_APFS": halves[:0] = [lambda: self.stores.pop(gone["uuid"], None), lambda: r.update(type="Apple_KFS", uuid="K-" + r["uuid"])]
         self._act("remove", *halves)
     def inside(self, uuid): return copy.deepcopy(self.stores.get(uuid))
+    def data_volume(self, uuid): self._act("data", lambda: None)
+    def add_volume(self, uuid, label, role, beside):
+        def add():
+            s = self.stores[uuid]; s["volumes"].append(["V-" + role + uuid, label])
+            if beside: s["groups"].append(["G-" + uuid, sorted([beside, "V-" + role + uuid])])
+        self._act("volume " + role, add)
+    def name_volumes(self, uuid, names):
+        def name():
+            for v in self.stores[uuid]["volumes"]: v[1] = names[v[0]]
+        self._act("names", name)
+    def mark(self, uuid): return self.marks[uuid]
+    def expected(self, created, install): return {r["uuid"]: "new " + r["name"] if "name" in r else "new" for r in created if r["type"] != "Apple_APFS"}
     def write(self, created, record):
         def half():
-            self.written = None; self.copy = copy.deepcopy(record); stub = self.stores[created[0]["uuid"]]
-            stub["volumes"][0][1] = "Lisa - Data"; stub["volumes"].append(["V-S", "Lisa"]); stub["groups"] = ["G"]
-        self._act("write", half, lambda: setattr(self, "written", [c["uuid"] for c in created]))
+            self.written = None; self.copy = copy.deepcopy(record)
+            for u in [r["uuid"] for r in created if r["type"] != "Apple_APFS"][:2]: self.marks[u] = "new"
+        self._act("write", half, lambda: (self.marks.update({r["uuid"]: "new" for r in created if r["type"] != "Apple_APFS"}), setattr(self, "written", [c["uuid"] for c in created])))
     def choose_start(self, created): self._act("start", lambda: setattr(self, "startup", "Lisa"))
     def macos_is_startup(self): return self.startup == "macOS"
     def efi_copy(self, created): return self.copy
 
 class Base(unittest.TestCase):
     def setUp(self):
-        self.dir = tempfile.TemporaryDirectory(); self.addCleanup(self.dir.cleanup); self.n = 0
+        self.dir = tempfile.TemporaryDirectory(); self.addCleanup(self.dir.cleanup); self.n = self.asked = 0
     def flow(self, mac, fresh=True):
         self.n += fresh
         return Flow(mac, Record(os.path.join(self.dir.name, str(self.n)), owner=os.getuid()))
@@ -98,13 +110,26 @@ class Install(Base):
     def cuts(self):
         probe = FakeMac(); self.flow(probe).install("I", PLAN); return range(probe.acts)
 
+    def by_hand(self, mac, flow):
+        """In the instant between macOS making a partition and the record of it
+        nothing proves whose it is: the program changes nothing, names it and
+        the person, who knows, takes it out."""
+        try: flow.going()
+        except Refused as said:
+            self.assertIn("diskutil eraseVolume free free", said.todo); log = list(mac.log)
+            for act in (flow.resume, flow.undo):
+                with self.assertRaises(Refused): act([])
+            self.assertEqual(mac.log, log); known = {r["uuid"] for r in flow.record.load()["created"] + BEFORE}
+            stray = [r for r in mac.rows if r["uuid"] not in known]; self.assertEqual(len(stray), 1); mac.rows.remove(stray[0]); self.asked += 1
+
     def test_a_cut_anywhere_is_finished(self):
         self.assertGreater(len(self.cuts()), 12)
         for cut in self.cuts():
             with self.subTest(cut):
                 mac = FakeMac(cut); flow = self.flow(mac)
                 with self.assertRaises(PowerCut): flow.install("I", PLAN)
-                mac.cut = None; flow = self.flow(mac, fresh=False); flow.resume(flow.going()); self.installed(mac, flow)
+                mac.cut = None; flow = self.flow(mac, fresh=False); self.by_hand(mac, flow); flow.resume(flow.going()); self.installed(mac, flow)
+        self.assertEqual(self.asked, 5)  # one instant for each partition, and the container before its volume
 
     def test_a_second_cut_while_finishing_is_finished_or_undone(self):
         for cut in self.cuts():
@@ -113,11 +138,11 @@ class Install(Base):
                 while True:
                     mac = FakeMac(cut); flow = self.flow(mac)
                     with self.assertRaises(PowerCut): flow.install("I", PLAN)
-                    mac.cut = mac.acts + again
+                    mac.cut = None; self.by_hand(mac, flow); mac.cut = mac.acts + again
                     with self.subTest(cut=cut, again=again, undone=undone):
                         try: flow.resume(flow.going()); ended = True
                         except PowerCut: ended = False
-                        mac.cut = None; flow = self.flow(mac, fresh=False)
+                        mac.cut = None; flow = self.flow(mac, fresh=False); self.by_hand(mac, flow)
                         if undone:
                             mac.startup = "macOS"; flow.undo(flow.going()); self.assertEqual(mac.table(), BEFORE)
                         else:
@@ -131,6 +156,7 @@ class Install(Base):
             while True:
                 mac = FakeMac(cut); flow = self.flow(mac)
                 with self.assertRaises(PowerCut): flow.install("I", PLAN)
+                self.by_hand(mac, flow) if not setattr(mac, "cut", None) else None
                 mac.startup, mac.cut = "macOS", mac.acts + again
                 with self.subTest(cut=cut, again=again):
                     try: flow.undo(flow.going()); ended = True
@@ -203,19 +229,67 @@ class NotOurs(Base):
 
     def left_alone(self, mac, flow, uuid):
         rows, log = mac.table(), list(mac.log)
-        for act in (flow.resume, flow.undo):
-            with self.assertRaises(Unexplained): act(flow.going())
+        for act in (lambda: flow.resume(flow.going()), lambda: flow.undo(flow.going()), lambda: flow.undo(rows), lambda: flow.resume(rows)):
+            with self.assertRaises((Unexplained, Refused)): act()
         self.assertEqual((mac.table(), mac.log), (rows, log)); self.assertIn(uuid, [r["uuid"] for r in rows])
 
+    def at(self, name, after=0):
+        probe = FakeMac(); self.flow(probe).install("INSTALL-1", PLAN); n = 0
+        for cut in range(probe.acts):
+            mac = FakeMac(cut); flow = self.flow(mac)
+            with self.assertRaises(PowerCut) as cutting: flow.install("INSTALL-1", PLAN)
+            if str(cutting.exception) == name:
+                if n == after: mac.cut = None; return mac, flow
+                n += 1
+        self.fail(name)
+
+    def test_a_partition_of_the_same_place_type_and_size_is_not_taken_on_its_looks(self):
+        for name, place, other in (("create Lisa", 401 * G, "Apple_APFS"), ("create Boot", 404 * G, "Linux Filesystem")):
+            size = next(p["size"] for p in PARTS if "create " + p["name"] == name); mac, flow = self.at(name)
+            mac.rows.append(row("OTHER", other, place, size)); mac.marks["OTHER"] = "x"; self.left_alone(mac, flow, "OTHER")
+
     def test_a_same_sized_partition_elsewhere_in_the_gap(self):
-        mac, flow = self.stopped(2); mac.rows.append(row("OTHER", "Apple_APFS", 402 * G, G * 5 // 2)); self.left_alone(mac, flow, "OTHER")
+        mac, flow = self.at("create Lisa"); mac.rows.append(row("OTHER", "Apple_APFS", 402 * G, G * 5 // 2)); self.left_alone(mac, flow, "OTHER")
 
     def test_a_same_sized_container_in_the_same_place_with_another_name(self):
-        mac, flow = self.stopped(2); mac.rows.append(row("OTHER", "Apple_APFS", 401 * G, G * 5 // 2))
+        mac, flow = self.at("create Lisa"); mac.rows.append(row("OTHER", "Apple_APFS", 401 * G, G * 5 // 2))
         mac.stores["OTHER"] = dict(container="X", stores=["OTHER"], groups=[], volumes=[["V", "Photos"]]); self.left_alone(mac, flow, "OTHER")
 
+    def test_a_container_under_this_installs_name_is_its_own(self):
+        mac, flow = self.at("create Lisa", 2); self.assertEqual(mac.stores["U1"]["volumes"][0][1], "Lisa INSTALL-")
+        self.assertEqual([r["uuid"] for r in flow.going()], ["U1"]); flow.undo(flow.going()); self.assertEqual(mac.table(), BEFORE)
+
+    def test_a_partition_filled_with_something_else(self):
+        for name in ("write", "start"):
+            for uuid in ("U2", "U3", "U4"):
+                mac, flow = self.at(name); mac.marks[uuid] = "photos"; self.left_alone(mac, flow, uuid)
+
+    def test_volumes_replaced_while_lisa_was_being_copied(self):
+        for name in ("volume B", "write", "start"):
+            for change in (lambda s: s.update(groups=[["OTHER", ["OTHER"]]], volumes=[["OTHER", "Lisa"]]), lambda s: s["volumes"].pop(0),
+                           lambda s: s["volumes"].append(["OTHER", "Preboot"]), lambda s: s.update(groups=[["OTHER", [s["volumes"][0][0]]]])):
+                mac, flow = self.at(name); change(mac.stores["U1"]); self.left_alone(mac, flow, "U1")
+
+    def test_the_last_look_is_never_skipped(self):
+        for what in ("room", "healthy", "files"):
+            mac = FakeMac(); flow = self.flow(mac); flow.record.begin("I", mac.disk(), mac.table(), "MAC", PLAN); setattr(mac, what, False)
+            with self.assertRaises(Refused): flow.resume([])
+            self.assertEqual(mac.log, [])
+
+    def test_what_is_shown_is_what_is_there(self):
+        mac = FakeMac(); flow = self.flow(mac); flow.install("I", PLAN); mac.startup = "macOS"; seen = []
+        for _ in range(60):
+            mac.cut = mac.acts + 1
+            try: flow.undo(flow.going())
+            except PowerCut: pass
+            mac.cut = None
+            if any(r["type"] == "Apple_KFS" for r in mac.rows): break
+        self.assertEqual([r["uuid"] for r in flow.going()], ["K-U1"])
+        with self.assertRaises(Unexplained): flow.undo([dict(uuid="U1")])
+        flow.undo(flow.going()); self.assertEqual(mac.table(), BEFORE)
+
     def test_what_was_not_on_the_confirmed_list_stays(self):
-        mac, flow = self.stopped(3); self.assertEqual([r["uuid"] for r in flow.going()], ["U1"]); rows = mac.table()
+        mac, flow = self.at("volume S"); self.assertEqual([r["uuid"] for r in flow.going()], ["U1"]); rows = mac.table()
         for act in (flow.resume, flow.undo):
             with self.assertRaises(Unexplained): act([])
         self.assertEqual(mac.table(), rows); flow.undo(flow.going()); self.assertEqual(mac.table(), BEFORE)
@@ -229,7 +303,7 @@ class NotOurs(Base):
 
     def test_a_container_that_is_not_the_one_made_or_holds_more(self):
         for change in (lambda s: s.update(container="OTHER"), lambda s: s["volumes"].append(["V-NEW", "Photos"]), lambda s: s["volumes"].pop(),
-                       lambda s: s.update(groups=["OTHER"]), lambda s: s["stores"].append("SECOND"), lambda s: s["volumes"][0].__setitem__(0, "V-OTHER")):
+                       lambda s: s.update(groups=[["OTHER", []]]), lambda s: s["stores"].append("SECOND"), lambda s: s["volumes"][0].__setitem__(0, "V-OTHER")):
             mac = FakeMac(); flow = self.flow(mac); flow.install("I", PLAN); mac.startup = "macOS"; change(mac.stores["U1"]); log = list(mac.log)
             for act in (flow.undo, lambda going: flow.start_again()):
                 with self.assertRaises(Unexplained): act(flow.going())

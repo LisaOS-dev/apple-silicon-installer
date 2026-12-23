@@ -59,9 +59,9 @@ class Acts(unittest.TestCase):
         self.assertEqual(self.d.asked, [("apfs", "deleteContainer", "disk7"), ("eraseVolume", "free", "free", "disk0s6")])
 
     def test_what_a_container_is(self):
-        self.d.parts[2].container.update(APFSContainerUUID="C", PhysicalStores=[{"DiskUUID": "STUB"}], VolumeGroups=[{"APFSVolumeGroupUUID": "G"}],
-                                         Volumes=[{"APFSVolumeUUID": "V2", "Name": "Lisa"}, {"APFSVolumeUUID": "V1", "Name": "Preboot"}])
-        self.assertEqual(self.mac.inside("STUB"), dict(container="C", stores=["STUB"], groups=["G"], volumes=[["V1", "Preboot"], ["V2", "Lisa"]]))
+        self.d.parts[2].container.update(APFSContainerUUID="C", PhysicalStores=[{"DiskUUID": "STUB"}], VolumeGroups=[{"APFSVolumeGroupUUID": "G", "Volumes": [{"DeviceIdentifier": "disk7s2"}]}],
+                                         Volumes=[{"APFSVolumeUUID": "V2", "Name": "Lisa", "DeviceIdentifier": "disk7s2"}, {"APFSVolumeUUID": "V1", "Name": "Preboot", "DeviceIdentifier": "disk7s1"}])
+        self.assertEqual(self.mac.inside("STUB"), dict(container="C", stores=["STUB"], groups=[["G", ["V2"]]], volumes=[["V1", "Preboot"], ["V2", "Lisa"]]))
         self.d.parts[2].container = None; self.assertIsNone(self.mac.inside("STUB"))
 
     def test_a_partition_that_changed_right_before_is_not_removed(self):
@@ -81,6 +81,20 @@ class Acts(unittest.TestCase):
             for text, says in (('{"install": "I"}', {"install": "I"}), ("{", None), ("[]", {})):
                 with open(path, "w") as f: f.write(text)
                 self.assertEqual(self.mac.efi_copy(efi), says)
+
+class Marks(unittest.TestCase):
+    def head(self, *puts):
+        b = bytearray(1 << 17)
+        for at, what in puts: b[at:at + len(what)] = what
+        return bytes(b)
+    def test_each_filesystem_is_known_by_its_own_number(self):
+        from lisa_mac import mark
+        u = bytes(range(16)); told = "00010203-0405-0607-0809-0a0b0c0d0e0f"
+        self.assertEqual(mark(self.head((1080, b"\x53\xef"), (1128, u))), "ext4 " + told)
+        self.assertEqual(mark(self.head((65536 + 64, b"_BHRfS_M"), (65536 + 32, u))), "btrfs " + told)
+        self.assertEqual(mark(self.head((510, b"\x55\xaa"), (82, b"FAT32   "), (67, b"\x78\x56\x34\x12"))), "fat 12345678")
+        self.assertEqual(mark(self.head()), "empty")
+        one, two = mark(self.head((9, b"a"))), mark(self.head((9, b"b"))); self.assertTrue(one.startswith("other ")); self.assertNotEqual(one, two)
 
 class LazyFacts(unittest.TestCase):
     def test_nothing_slow_or_asked_before_the_first_refusal(self):
