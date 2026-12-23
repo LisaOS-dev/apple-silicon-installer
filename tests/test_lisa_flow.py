@@ -304,6 +304,10 @@ class NotOurs(Base):
             mac = FakeMac(); flow = self.flow(mac); flow.install("I", PLAN); mac.startup = "macOS"; swap(mac, flow, name, change); going = flow.going()
             with self.assertRaises(Unexplained): flow.undo(going)
             self.assertEqual(mac.log[-1], "swapped", name); self.assertIn(name[5:], [r["uuid"] for r in mac.table()])
+        for name in ("volumes", "volume:Preboot", "volume:Lisa", "volume:Recovery"):
+            mac = FakeMac(); flow = self.flow(mac); swap(mac, flow, name, lambda m: m.stores.update(U1=other))
+            with self.assertRaises(Unexplained): flow.install("I", PLAN)
+            self.assertEqual(mac.log[-1], "swapped", name)
         for change in (lambda m: m.stores.update(U1=other), lambda m: m.marks.update(U4="other"), lambda m: m.marks.update(U4="new")):
             mac = FakeMac(); flow = self.flow(mac); swap(mac, flow, "write", change)
             with self.assertRaises(Unexplained): flow.install("I", PLAN)

@@ -99,6 +99,21 @@ class Acts(unittest.TestCase):
         with self.assertRaises(Unexplained): self.mac.write([self.STUB, self.EFI], {}, seen)
         self.assertEqual(len(done), 1)
 
+    def test_what_was_judged_is_what_gets_its_volumes(self):
+        for name in ("changeVolumeRole", "addVolume", "rename"): setattr(self.d, name, lambda *a, _n=name, **kw: self.d.asked.append((_n, *a, kw)))
+        self.container(); seen = self.mac.inside("STUB")
+        acts = (lambda: self.mac.data_volume(self.STUB, seen, "V2"), lambda: self.mac.add_volume(self.STUB, seen, "Preboot 1", "B", None),
+                lambda: self.mac.add_volume(self.STUB, seen, "Lisa 1", "S", "V2"), lambda: self.mac.name_volumes(self.STUB, seen, {"V2": "Lisa"}))
+        for act in acts: act()
+        self.assertEqual(self.d.asked, [("changeVolumeRole", "disk7s2", "D", {}), ("addVolume", "disk7", "Preboot 1", dict(role="B")),
+                                        ("addVolume", "disk7", "Lisa 1", dict(role="S", groupWith="disk7s2")), ("rename", "disk7s2", "Lisa", {})])
+        other = [{"APFSVolumeUUID": "X", "Name": "Photos", "DeviceIdentifier": "disk10s1"}]
+        for change in (dict(APFSContainerUUID="X"), dict(APFSContainerUUID="X", ContainerReference="disk10", VolumeGroups=[], Volumes=other), dict(VolumeGroups=[]), dict(Volumes=self.kept["Volumes"] + other)):
+            self.d.parts[2].container = {**self.kept, **change}; self.d.asked = []
+            for act in acts:
+                with self.assertRaises(Unexplained): act()
+            self.assertEqual(self.d.asked, [])
+
     def test_what_a_container_is(self):
         self.container()
         self.assertEqual(self.mac.inside("STUB"), dict(container="C", stores=["STUB"], groups=[["G", ["V2"]]], volumes=[["V1", "Preboot"], ["V2", "Lisa"]]))
