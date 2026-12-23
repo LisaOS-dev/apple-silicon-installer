@@ -43,7 +43,7 @@ class Flow:
         self.ready()
         if not self._done("start"):
             raise Unexplained("the install never came to its last step")
-        self.mac.choose_start(self.whole())
+        self.mac.choose_start(*self.whole())
 
     def ready(self):
         value = self.record.load()
@@ -54,14 +54,14 @@ class Flow:
         return value
 
     def whole(self):
-        """The four partitions as they were made, with what was put in them."""
+        """The four partitions as they were made, and what was judged to be in them."""
         value, now = self.record.load(), self.mac.table()
-        self._ours(value, now)
+        seen = self._ours(value, now)
         macos = next(r for r in now if r["uuid"] == value["container"])
         if len(value["created"]) != len(value["plan"]["parts"]) or macos["size"] != value["plan"]["size"] \
                 or any(row not in now for row in value["created"]):
             raise Unexplained("the install is not whole")
-        return value["created"]
+        return value["created"], seen
 
     def _ours(self, value, now):
         """Judge every partition this install made; returns what each one is,
@@ -104,9 +104,9 @@ class Flow:
             self.mac.write(value["created"], value, seen)
             self.record.step("write", "done", marks={u: [m] for u, m in will.items()})
         if not self._done("start"):
-            created = self.whole()
+            created, seen = self.whole()
             self.record.step("start", "started")
-            self.mac.choose_start(created)
+            self.mac.choose_start(created, seen)
             self.record.step("start", "done")
 
     def _done(self, name):

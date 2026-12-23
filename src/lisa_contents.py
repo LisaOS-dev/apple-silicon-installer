@@ -94,7 +94,7 @@ class Contents(main.InstallerMain):
         with open(os.path.join(folder, "install.json"), "w") as f:
             json.dump({k: record[k] for k in ("install", "created")}, f, indent=1)
 
-    def choose_start(self, mac, created):
+    def choose_start(self, mac, created, seen):
         if self.ins is None or self.ins.part is None:
             self._stub(mac, created)
             self.ins.check_volume(self.part)

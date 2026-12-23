@@ -63,7 +63,7 @@ class Rehearsal(RealMac):
                 else:
                     with open(f"/dev/r{info.name}", "r+b", buffering=0) as f:
                         f.write(kept.read(part["image"]))
-    def choose_start(self, created): self._act(lambda: None)
+    def choose_start(self, created, seen): self._act(lambda: None)
     def macos_is_startup(self): return True
     def check_room(self, uuid, size): assert self.space(uuid).smallest <= size
 

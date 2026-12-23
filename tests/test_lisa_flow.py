@@ -83,7 +83,7 @@ class FakeMac:
             self.written = None; self.copy = copy.deepcopy(record)
             for u in [r["uuid"] for r in created if r["type"] != "Apple_APFS"][:2]: self.marks[u] = "new"
         self._act("write", half, lambda: (self.marks.update({r["uuid"]: "new" for r in created if r["type"] != "Apple_APFS"}), setattr(self, "written", [c["uuid"] for c in created])))
-    def choose_start(self, created): self._act("start", lambda: setattr(self, "startup", "Lisa"))
+    def choose_start(self, created, seen): self._act("start", lambda: setattr(self, "startup", "Lisa"))
     def macos_is_startup(self): return self.startup == "macOS"
     def efi_copy(self, created): return self.copy
 

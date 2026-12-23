@@ -228,8 +228,8 @@ class RealMac:
         self.contents.write(self, created, record, seen)
 
     @act
-    def choose_start(self, created):
-        self.contents.choose_start(self, created)
+    def choose_start(self, created, seen):
+        self.contents.choose_start(self, created, seen)
 
     def macos_is_startup(self):
         chosen = run("bless", "--getBoot").stdout.decode().strip()
