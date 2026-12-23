@@ -206,9 +206,15 @@ class Flow:
             seen = self._ours(value, now)
             here = still_here(value, made, now)
             self.record.step(f"undo:{made['uuid']}", "started")
-            if here:
+            while here:
                 self.mac.remove(here, seen[here["uuid"]])
-                only_these_changed(now, self.mac.table(), removed=[here["uuid"]])
+                before, value, now = now, self.record.load(), self.mac.table()
+                # macOS can end well and leave the emptied partition: once, and
+                # under another identity. The same one still there is a stop.
+                left = still_here(value, made, now) if here["type"] == "Apple_APFS" else None
+                left = left if left and left["uuid"] != here["uuid"] else None
+                only_these_changed(before, now, removed=[here["uuid"]], created=[left] if left else ())
+                here, seen = left, self._ours(value, now)
             self.record.step(f"undo:{made['uuid']}", "done", removed=made["uuid"])
 
     def _adopt(self):

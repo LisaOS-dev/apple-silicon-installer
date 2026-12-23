@@ -95,14 +95,18 @@ def begun(record, uuid):
 def still_here(record, made, now):
     """The partition `made` as the disk has it now, or None.
 
-    An emptied container is for a moment another type under another identity,
-    in its own place (measured on macOS 27.2.1); only then is it known by that.
+    An emptied container is another type under another identity, in its own
+    place, for a moment or until it is taken out by itself; left behind, it can
+    have grown over what was free after it (measured on macOS 27.2.1). Only
+    then is it known by that, and only inside the space macOS gave.
     """
+    macos = next((r for r in record["before"] if r["uuid"] == record["container"]), None)
     for row in now:
         if row["uuid"] == made["uuid"]:
             return row
         if made["type"] == "Apple_APFS" and begun(record, made["uuid"]) and row["type"] == EMPTIED \
-                and (row["offset"], row["size"]) == (made["offset"], made["size"]):
+                and row["offset"] == made["offset"] and row["size"] >= made["size"] \
+                and macos and row["offset"] + row["size"] <= macos["offset"] + macos["size"]:
             return row
     return None
 
