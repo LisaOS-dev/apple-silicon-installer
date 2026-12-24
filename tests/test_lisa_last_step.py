@@ -21,6 +21,15 @@ class BeforeTheRestart(unittest.TestCase):
         for words in ("'p' option", "bootloop", "Asahi", "VGID", "UUID"):
             self.assertNotIn(words, text)
 
+class ThePage(unittest.TestCase):
+    def test_a_steps_second_line_stands_under_its_first(self):
+        out = io.StringIO(); lisa_screen.Screen(out).page(lisa_last_step.STEPS.format(name="Lisa"))
+        rows, at = out.getvalue().split("\n"), None
+        for row in rows:
+            if first := re.match(r" +\d  (?=\S)", row): at = first.end()
+            elif not row.strip(): at = None
+            elif at: self.assertEqual(len(row) - len(row.lstrip()), at, row)
+
 class InRecovery(unittest.TestCase):
     def test_only_the_words_are_ours(self):
         # Our own beginning stands where upstream clears the window and sets bold, always.
