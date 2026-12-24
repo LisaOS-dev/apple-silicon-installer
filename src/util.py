@@ -376,8 +376,10 @@ class PackageInstaller:
 
             destpath = os.path.join(dest, subpath)
 
+            # A zip may name its files and none of their folders.
+            os.makedirs(destpath if info.is_dir() else os.path.dirname(destpath), exist_ok=True)
             if info.is_dir():
-                os.makedirs(destpath, exist_ok=True)
+                pass
             elif stat.S_ISLNK(info.external_attr >> 16):
                 link = self.pkg.open(info.filename).read()
                 if os.path.lexists(destpath):
