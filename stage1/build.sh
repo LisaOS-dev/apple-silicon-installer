@@ -27,3 +27,6 @@ export RUSTFLAGS="--remap-path-prefix=$PWD=/m1n1 --remap-path-prefix=$CARGO_HOME
 cp "$here"/lisa_{128,256}.png data/
 make -j8 CARGO_FLAGS="--locked --features chainload" RELEASE=1 CHAINLOADING=1 LOGO=lisa USE_CLANG=1 ARCH=aarch64-linux-gnu TOOLCHAIN="$work/bin/" LLDDIR="$work/bin/" build/m1n1.bin
 clang --version | head -1; sha256sum build/m1n1.bin
+# Neither an invalid pair nor an early startup condition may enter a debug proxy.
+grep -aqF 'Lisa cannot start.' build/m1n1.bin
+if grep -aqF 'Running proxy...' build/m1n1.bin; then exit 1; fi
