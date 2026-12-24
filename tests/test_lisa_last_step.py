@@ -33,3 +33,18 @@ class InRecovery(unittest.TestCase):
             self.assertNotIn(words, said)
         self.assertIn("macOS keeps its own security", said)
         self.assertTrue(all(len(l) < 78 for l in said.splitlines()))
+
+
+class TheHold(unittest.TestCase):
+    """The first M1 iMac, 24 December 2026: tapped and then held, the button
+    twice opened a Recovery that does not allow the last step."""
+
+    def test_every_page_says_one_press_from_the_first_touch(self):
+        pages = [lisa_last_step.STEPS, *SCRIPT.split("shutdown -h now")[:2]]
+        for page in pages:
+            flat = " ".join(re.sub(r'echo|["*]', " ", page).split())
+            self.assertIn("from the first touch", flat)
+            self.assertIn("tap", flat)
+            self.assertIn("25 seconds", flat)
+            self.assertNotIn("10 seconds", flat)
+            self.assertIn("Loading startup options", flat)
