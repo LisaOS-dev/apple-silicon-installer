@@ -74,13 +74,15 @@ class Endings(unittest.TestCase):
         p.install = fail; return p
 
     def test_every_ending_is_a_sentence_and_says_the_truth_about_the_disk(self):
-        for error in (Refused("a", "b"), NotSigned("x"), Unexplained("x"), OSError("x"), KeyboardInterrupt(), EOFError()):
+        for error in (Refused("a", "b"), NotSigned("x"), Unexplained("x"), OSError("x"), KeyboardInterrupt(), EOFError(), AttributeError("upstream's"), Exception("upstream's")):
             p = self.program(error); os.makedirs(p.downloads)
             with self.assertLogs(level="ERROR") if not isinstance(error, (KeyboardInterrupt, EOFError)) else self.subTest():
                 self.assertEqual(p.run([]), 1)
             self.assertEqual(p.person.said[-1], ENDING); self.assertFalse(os.path.exists(p.downloads))
             self.assertNotIn("Traceback", " ".join(p.person.said))
         os.rmdir(self.folder)
+        self.assertEqual(lisa_main.signal.getsignal(lisa_main.signal.SIGHUP), lisa_main.signal.SIG_DFL)  # only a started program takes it
+        with self.assertRaises(KeyboardInterrupt): lisa_main.closed(1, None)  # the window was closed: end as a stop does
         Record(self.folder, owner=os.getuid()).begin("I", {}, [], "M")
         p = self.program(OSError("x")); os.makedirs(p.downloads)
         with self.assertLogs(level="ERROR"): p.run([])

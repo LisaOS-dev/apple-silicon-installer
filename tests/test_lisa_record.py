@@ -21,6 +21,15 @@ def record(**kw):
     return dict(dict(install="I-1", disk=DISK, before=BEFORE, container="MAC", shrunk=400 * G, created=copy.deepcopy(MADE), steps=[]), **kw)
 
 class Changes(unittest.TestCase):
+    def test_a_blank_beginning_is_a_cut_format_only_while_writing(self):
+        from lisa_record import same_mark
+        made, marks = dict(uuid="EFI"), {"EFI": ["other old", "fat 1"]}
+        same_mark(dict(marks=marks, steps=[["write", "started"]]), made, "empty")
+        same_mark(dict(marks=marks, steps=[["write", "started"], ["undo:Root", "started"]]), made, "empty")
+        for steps in ([["create:Root", "done"]], [["write", "started"], ["write", "done"]]):
+            with self.assertRaises(Unexplained): same_mark(dict(marks=marks, steps=steps), made, "empty")
+        with self.assertRaises(Unexplained): same_mark(dict(marks=marks, steps=[["write", "started"]]), made, "other torn")
+
     def test_each_step_of_an_install_is_explained(self):
         shrunk = [ISC, MAC, REC]
         only_these_changed(BEFORE, BEFORE)
