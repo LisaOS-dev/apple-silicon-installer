@@ -152,7 +152,10 @@ def same_mark(record, made, mark):
     """Raise Unexplained unless what a partition begins with is what was there
     when it was made, or what this install writes into it."""
     allowed = record.get("marks", {}).get(made["uuid"], [])
-    _need(mark in allowed or (mark == "empty" and begun(record, made["uuid"])), f"{made['uuid']} begins with {mark}, not {allowed}")
+    steps = [s for s in record["steps"] if not s[0].startswith("undo:")]
+    # A format blanks the beginning before it writes its own: a cut there leaves nothing to know it by.
+    blank = begun(record, made["uuid"]) or steps[-1:] == [["write", "started"]]
+    _need(mark in allowed or (mark == "empty" and blank), f"{made['uuid']} begins with {mark}, not {allowed}")
 
 
 def undo_plan(record, now, disk, efi_copy=None):

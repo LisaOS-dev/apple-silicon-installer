@@ -6,7 +6,7 @@
   undo        give the space back to macOS
   test        install the test release signed for this one model
 """
-import json, logging, os, shutil, subprocess, sys, time, uuid, zipfile
+import json, logging, os, shutil, signal, subprocess, sys, time, uuid, zipfile
 
 os.environ["DISTRO"] = "Lisa"
 os.environ["DISTRO_DOCS"] = "https://docs.lisaos.dev/system/install"
@@ -273,6 +273,9 @@ class Program:
         except OSError as error:
             logging.error(error)
             said = "The network or the disk did not answer."
+        except Exception:  # upstream's own, which it names in many ways
+            logging.exception("not expected")
+            said = "The installer met something it was not made for."
         self.person.error(said)
         if self.record.exists():
             self.person.say(self.state())
@@ -317,7 +320,15 @@ class Terminal:
             self.say(f"Type a whole number from {low} to {high}.")
 
 
+def closed(number, frame):
+    """The Terminal window was closed: end as Ctrl-C does, letting go of what is held."""
+    signal.signal(number, signal.SIG_IGN)
+    raise KeyboardInterrupt
+
+
 if __name__ == "__main__":
+    for number in (signal.SIGHUP, signal.SIGTERM):
+        signal.signal(number, closed)
     logging.basicConfig(level=logging.DEBUG, filename="installer.log", filemode="w",
                         format="%(asctime)s %(levelname)-8s %(message)s")
     sys.exit(Program(Terminal()).run(sys.argv[1:]))

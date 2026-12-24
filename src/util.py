@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-import re, logging, sys, os, stat, shutil, struct, subprocess, threading, zlib, time, hashlib, lzma
+import contextlib, re, logging, sys, os, stat, shutil, struct, subprocess, threading, zlib, time, hashlib, lzma
 from ctypes import *
 
 if sys.platform == 'darwin':
@@ -12,6 +12,18 @@ CHUNK_SIZE = 0x10000
 
 DISTRO = os.environ.get("DISTRO", "Asahi Linux")
 DISTRO_DOCS = os.environ.get("DISTRO_DOCS", "https://alx.sh/w")
+
+@contextlib.contextmanager
+def attached(image, at):
+    """A disk image, for the work inside and not longer: while it is attached
+    macOS does not remove the partition it lies on."""
+    subprocess.run(["hdiutil", "attach", "-quiet", "-readonly", "-mountpoint", at, image], check=True)
+    try:
+        yield
+    finally:
+        if subprocess.run(["hdiutil", "detach", "-quiet", at]).returncode:
+            subprocess.run(["hdiutil", "detach", "-quiet", "-force", at])
+
 
 def ssize(v):
     suffixes = ["B", "KB", "MB", "GB", "TB"]

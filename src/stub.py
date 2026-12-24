@@ -526,42 +526,39 @@ class StubInstaller(PackageInstaller):
         img = os.path.join(self.osi.recovery, self.osi.vgid,
                            "usr/standalone/firmware/arm64eBaseSystem.dmg")
         logging.info("Attaching recovery ramdisk")
-        subprocess.run(["hdiutil", "attach", "-quiet", "-readonly", "-mountpoint", "recovery", img],
-                       check=True)
-        logging.info("Collecting WiFi firmware")
-        col = WiFiFWCollection("recovery/usr/share/firmware/wifi/")
-        pkg.add_files(sorted(col.files()))
-        logging.info("Collecting Bluetooth firmware")
-        col = BluetoothFWCollection("recovery/usr/share/firmware/bluetooth/")
-        pkg.add_files(sorted(col.files()))
-        logging.info("Collecting Multitouch firmware")
-        col = MultitouchFWCollection("fud_firmware/")
-        pkg.add_files(sorted(col.files()))
-        logging.info("Collecting ISP firmware")
-        col = ISPFWCollection("recovery/usr/sbin/")
-        pkg.add_files(sorted(col.files()))
-        logging.info("Collecting Kernel firmware")
-        col = KernelFWCollection(kernel_path)
-        pkg.add_files(sorted(col.files()))
-        logging.info("Collecting ALS firmware")
-        col = AlsFWCollection()
-        als_files = sorted(col.files())
-        pkg.add_files(als_files)
-        logging.info("Making fallback firmware archive")
-        with tempfile.TemporaryDirectory() as tmpdir:
-            os.makedirs(f"{tmpdir}/apple")
-            for name, fwf in als_files:
-                open(f"{tmpdir}/{name}", "wb").write(fwf.data)
-            subprocess.run(["tar", "czf", "all_firmware.tar.gz",
-                            "fud_firmware",
-                            "-C", "recovery/usr/share", "firmware",
-                            "-C", "../../usr/sbin", "appleh13camerad",
-                            "-C", os.path.dirname(FACTORY_DIR), os.path.basename(FACTORY_DIR),
-                            "-C", tmpdir, "apple",
-                            ], check=True)
-        self.copy_idata.append(("all_firmware.tar.gz", "all_firmware.tar.gz"))
-        logging.info("Detaching recovery ramdisk")
-        subprocess.run(["hdiutil", "detach", "-quiet", "recovery"])
+        with attached(img, "recovery"):
+            logging.info("Collecting WiFi firmware")
+            col = WiFiFWCollection("recovery/usr/share/firmware/wifi/")
+            pkg.add_files(sorted(col.files()))
+            logging.info("Collecting Bluetooth firmware")
+            col = BluetoothFWCollection("recovery/usr/share/firmware/bluetooth/")
+            pkg.add_files(sorted(col.files()))
+            logging.info("Collecting Multitouch firmware")
+            col = MultitouchFWCollection("fud_firmware/")
+            pkg.add_files(sorted(col.files()))
+            logging.info("Collecting ISP firmware")
+            col = ISPFWCollection("recovery/usr/sbin/")
+            pkg.add_files(sorted(col.files()))
+            logging.info("Collecting Kernel firmware")
+            col = KernelFWCollection(kernel_path)
+            pkg.add_files(sorted(col.files()))
+            logging.info("Collecting ALS firmware")
+            col = AlsFWCollection()
+            als_files = sorted(col.files())
+            pkg.add_files(als_files)
+            logging.info("Making fallback firmware archive")
+            with tempfile.TemporaryDirectory() as tmpdir:
+                os.makedirs(f"{tmpdir}/apple")
+                for name, fwf in als_files:
+                    open(f"{tmpdir}/{name}", "wb").write(fwf.data)
+                subprocess.run(["tar", "czf", "all_firmware.tar.gz",
+                                "fud_firmware",
+                                "-C", "recovery/usr/share", "firmware",
+                                "-C", "../../usr/sbin", "appleh13camerad",
+                                "-C", os.path.dirname(FACTORY_DIR), os.path.basename(FACTORY_DIR),
+                                "-C", tmpdir, "apple",
+                                ], check=True)
+            self.copy_idata.append(("all_firmware.tar.gz", "all_firmware.tar.gz"))
 
     def collect_installer_data(self, path, merge_stub_info=False):
         p_progress("Collecting installer data...")
