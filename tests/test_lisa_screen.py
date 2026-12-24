@@ -66,7 +66,7 @@ class Rows(unittest.TestCase):
         with s.over():
             print("\x1b[1;35mSetting up Preboot volume...\x1b[0m"); time.sleep(0.03)
             sys.stdout.write("\x1b[3G 42.00% (9.1 MB/s)"); time.sleep(0.03)
-        said = ANSI.sub("", out.getvalue()); self.assertIn("Setting up Preboot volume", said); self.assertIn("42%", said); self.assertNotIn("\n", said); s.done()
+        said = ANSI.sub("", out.getvalue()); self.assertNotIn("Preboot", said); self.assertIn("42%", said); self.assertNotIn("\n", said); s.done()
 
     def test_macos_own_bar_is_the_rows_bar(self):
         """What the first M1 iMac's diskutil drew, in the pieces a pipe cuts it in."""
@@ -75,7 +75,25 @@ class Rows(unittest.TestCase):
         with s.over():
             for at in range(0, len(said), 7): sys.stdout.write(said[at:at + 7])
         self.assertAlmostEqual(s.share, .349); time.sleep(0.03); s.done(); seen = ANSI.sub("", out.getvalue())
-        self.assertIn("35%", seen); self.assertIn("Checking the fsroot tree", seen); self.assertNotIn("..", seen); self.assertNotIn("0%", seen.replace("20%", "").replace("30%", ""))
+        self.assertIn("35%", seen); self.assertIn("checking macOS's disk", seen); self.assertNotIn("fsroot", seen); self.assertNotIn("..", seen); self.assertNotIn("0%", seen.replace("20%", "").replace("30%", ""))
+
+    def test_the_disk_is_a_picture_and_a_table(self):
+        now = [dict(uuid="A", type="Apple_APFS_ISC", size=5 * 10**8), dict(uuid="M", type="Apple_APFS", size=245 * 10**9), dict(uuid="R", type="Apple_APFS_Recovery", size=54 * 10**8)]
+        later = [now[0], dict(now[1], size=161 * 10**9), dict(uuid=None, name="Lisa: startup", size=25 * 10**8), dict(uuid=None, name="Lisa: Root", size=81 * 10**9), now[2]]
+        for tty in (True, False):
+            s, out = screen(tty); s.disk(now, later, {"M": "macOS"}); said = ANSI.sub("", out.getvalue())
+            for words in ("macOS", "245.0 GB", "161.0 GB", "Lisa: Root", "81.0 GB", "Apple's Recovery"): self.assertIn(words, said)
+            self.assertNotIn("Apple_APFS", said); self.assertEqual("█" in said, tty)
+            for row in said.split("\n"): self.assertLess(len(row), 80)
+
+    def test_a_password_is_asked_under_a_finished_row(self):
+        s, out = screen(); s.start("Checking the copy")
+        with mock.patch("lisa_screen.getpass.getpass", return_value="secret") as typed: self.assertEqual(s.password("macOS password for me"), "secret")
+        self.assertEqual(lines(out)[0], "  ✓ Checking the copy"); self.assertIn("macOS password for me", typed.call_args[0][0]); self.assertNotIn("secret", out.getvalue())
+
+    def test_a_page_is_alone_in_the_window(self):
+        s, out = screen(); s.page("Press and *hold* it.\n"); self.assertTrue(out.getvalue().startswith("\x1b[2J\x1b[H")); self.assertIn("\x1b[1mhold\x1b[0m", out.getvalue())
+        s, out = screen(False); s.page("Press and *hold* it.\n"); self.assertEqual(out.getvalue(), "Press and hold it.\n")
 
     def test_a_tool_is_followed_and_its_failure_kept(self):
         s, out = screen(); s.start("Making room beside macOS")
@@ -111,7 +129,7 @@ class Slow(unittest.TestCase):
         said = []
         mac = lisa_mac.RealMac.__new__(lisa_mac.RealMac); mac.kept = [lambda: said.append("read")]
         mac.part = lambda uuid: types.SimpleNamespace(name="disk0s2")
-        mac.wait = lambda text: said.append(text) or mock.MagicMock()
+        mac.screen.wait = lambda text: said.append(text) or mock.MagicMock()
         with mock.patch.object(lisa_mac, "run", return_value=types.SimpleNamespace(returncode=0)): self.assertTrue(mac.healthy("U"))
         self.assertIn("Checking macOS's disk", said[0]); self.assertIn("a few minutes", said[0])
         mac.check_kept(); self.assertEqual(said[1:], ["Checking the downloads once more", "read"])

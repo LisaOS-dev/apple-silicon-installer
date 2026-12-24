@@ -4,6 +4,7 @@ Upstream's installers need macOS, so each is a stand-in that says when it ran;
 its menu, with the password and `bless`, is the real one."""
 import contextlib, io, pathlib, subprocess, sys, types, unittest, unittest.mock
 sys.path[:0] = [str(pathlib.Path(__file__).parent), str(pathlib.Path(__file__).parent.parent / "src")]
+import lisa_screen
 from lisa_mac import RealMac
 from lisa_record import Unexplained
 from test_lisa_mac import FakeDiskUtil, PARTS, part
@@ -54,6 +55,17 @@ class Startup(unittest.TestCase):
         self.log, self.swap = [], "load_ipsw"
         with self.assertRaises(Unexplained): self.mac.write([self.STUB, self.EFI], {}, self.seen)
         self.assertNotIn("install_files", self.log)
+
+    def test_the_password_is_asked_in_plain_words_and_a_wrong_one_again(self):
+        said, asked = [], []
+        class Seen(lisa_screen.Quiet):
+            start = say = error = lambda self, text: said.append(text)
+            def password(self, question): asked.append(question); return "secret"
+        self.mac.screen, self.fails = Seen(), 1
+        self.mac.choose_start([self.STUB, self.EFI], self.seen)
+        self.assertEqual(asked, ["macOS password for me"] * 2); text = " ".join(said)
+        self.assertIn("may have been mistyped", text); self.assertIn("what this Mac starts", text)
+        for words in ("credentials", "bless", "boot volume", "OS "): self.assertNotIn(words, text)
 
     def test_another_container_is_not_started(self):
         self.mac.choose_start([self.STUB, self.EFI], self.seen); self.assertEqual(self.log[-2:], ["bless", "prepare_for_step2"])

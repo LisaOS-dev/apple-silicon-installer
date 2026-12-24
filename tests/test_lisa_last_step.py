@@ -3,7 +3,7 @@
 import contextlib, hashlib, io, pathlib, re, subprocess, sys, types, unittest, unittest.mock
 SRC = pathlib.Path(__file__).parent.parent / "src"
 sys.path.insert(0, str(SRC))
-import lisa_last_step
+import lisa_last_step, lisa_screen
 
 SCRIPT = (SRC / "step2" / "step2.sh").read_text()
 # The upstream script's own commands, every line that is no message.
@@ -13,10 +13,10 @@ class BeforeTheRestart(unittest.TestCase):
     def test_it_says_the_step_and_what_to_do_when_it_goes_wrong(self):
         said, acts = io.StringIO(), []
         with contextlib.redirect_stdout(said):
-            lisa_last_step.say("Lisa 12345678", lambda: acts.append("enter"), lambda: acts.append("off"))
+            lisa_last_step.say(lisa_screen.Screen(), "Lisa 12345678", lambda: acts.append("enter"), lambda: acts.append("off"))
         text = " ".join(re.sub(r"\x1b\[[0-9;]*m", "", said.getvalue()).split())
         self.assertEqual(acts, ["enter", "off"])
-        for words in ("hold the power button", "Lisa 12345678", "macOS name and password", "run the same line again", "macOS is unchanged"):
+        for words in ("hold the power button", "Lisa 12345678", "macOS name and password", "run the same line again", "macOS is unchanged", "Take a photo"):
             self.assertIn(words, text)
         for words in ("'p' option", "bootloop", "Asahi", "VGID", "UUID"):
             self.assertNotIn(words, text)

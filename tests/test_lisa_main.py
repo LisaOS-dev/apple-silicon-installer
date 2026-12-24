@@ -16,6 +16,7 @@ class Person:
     def say(self, text): self.said.append(text)
     error = start = say
     def show(self, lines): self.said += lines
+    def disk(self, now, later, names): self.said.append((now, later))
     def yes(self, q): self.asked.append(q); return self.answers.pop(0)
 
 class Parts(unittest.TestCase):
