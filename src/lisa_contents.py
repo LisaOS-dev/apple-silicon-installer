@@ -4,7 +4,7 @@ and the system, fed from files already kept and checked on this disk."""
 import copy, json, os, shutil, subprocess, unicodedata, zipfile
 
 import asahi_firmware.core
-import main, osinstall, stub
+import lisa_last_step, main, osinstall, stub
 from lisa_mac import HEAD, mark
 from lisa_signed import NotSigned
 
@@ -107,4 +107,4 @@ class Contents(main.InstallerMain):
 
     def last_step(self):
         """The hold of the power button, which only the person can do."""
-        self.step2_indirect(report=False)
+        lisa_last_step.say(NAME, self.input, lambda: subprocess.run(["shutdown", "-h", "now"], check=True))

@@ -16,10 +16,7 @@ os_name="${system_dir##*/}"
 # clear
 printf '\033[2J\033[H'
 
-echo "$DISTRO installer (second step)"
-echo
-echo "VGID: $VGID"
-echo "System volume: $system_dir"
+echo "$DISTRO: the last step"
 echo
 
 BOLD="$(printf '\033[1m')"
@@ -28,86 +25,61 @@ RST="$(printf '\033[m')"
 bputil -d -v "$VGID" >/tmp/bp.txt
 
 if ! grep -q ': Paired' /tmp/bp.txt; then
-    echo "Your system did not boot into the correct recoveryOS."
+    echo "This Mac started another system's Recovery, so the last step cannot"
+    echo "be done from here. Lisa is set as the startup system once more."
     echo
-    echo "Each OS in your machine comes with its own copy of recoveryOS."
-    echo "In order to complete the installation, we need to boot into"
-    echo "the brand new recoveryOS that matches the OS which you are"
-    echo "installing. The final installation step cannot be completed from"
-    echo "a different recoveryOS."
-    echo
-    echo "Normally this should happen automatically after the initial"
-    echo "installer sets up your new OS as the default boot option,"
-    echo "but it seems something went wrong there. Let's try that again."
-    echo
-    echo "Press enter to continue."
+    echo "Your macOS password may be asked for. Press Return to continue."
     read
 
     while ! bless --setBoot --mount "$system_dir"; do
         echo
-        echo "bless failed. Did you mistype your password?"
-        echo "Press enter to try again."
+        echo "That did not work. The password may have been mistyped."
+        echo "Press Return to try again."
         read
     done
 
     echo
-    echo "Phew, hopefully that fixed it!"
+    echo "This Mac shuts down now. Wait until the screen has been dark for"
+    echo "10 seconds. Then press and hold the power button, and let go when"
+    echo "you read 'Loading startup options'. Choose '$os_name' again."
     echo
-    echo "Your system will now shut down. Once the screen goes blank,"
-    echo "please wait 10 seconds, then press the power button and do not"
-    echo "release it until you see the 'Entering startup options...'"
-    echo "message, then select '$os_name' again."
-    echo
-    echo "Press enter to shut down your system."
+    echo "Press Return to shut down."
     read
     shutdown -h now
     exit 1
 fi
 
 if ! grep -q 'one true recoveryOS' /tmp/bp.txt; then
-    echo "Your system did not boot in One True RecoveryOS (1TR) mode."
+    echo "The power button has to be held in one long press for this step."
+    echo "Pressing it twice, or letting go too soon, opens the same list of"
+    echo "systems but does not allow this step."
     echo
-    echo "To finish the installation, the system must be in this special"
-    echo "mode. Perhaps you forgot to hold down the power button, or"
-    echo "momentarily released it at some point?"
+    echo "This Mac shuts down now. Wait until the screen has been dark for"
+    echo "10 seconds. Then press and hold the power button, and let go when"
+    echo "you read 'Loading startup options'. Choose '$os_name' again."
     echo
-    echo "Note that tapping and then pressing the power button again will"
-    echo "allow you to see the boot picker screen, but you will not be"
-    echo "in the correct 1TR mode. You must hold down the power button"
-    echo "in one continuous motion as you power on the machine."
-    echo
-    echo "Your system will now shut down. Once the screen goes blank,"
-    echo "please wait 10 seconds, then press the power button and do not"
-    echo "release it until you see the 'Entering startup options...'"
-    echo "message, then select '$os_name' again."
-    echo
-    echo "Press enter to shut down your system."
+    echo "Press Return to shut down."
     read
     shutdown -h now
     exit 1
 fi
 
-echo "You will see some messages advising you that you are changing the"
-echo "security level of your system. These changes apply only to your"
-echo "$DISTRO install, and are necessary to install a third-party OS."
+echo "macOS shows its own messages about lowering security. They are about"
+echo "$DISTRO only, and $DISTRO needs it to start."
+echo "${BOLD}macOS keeps its own security, as it was.${RST}"
 echo
-echo "Apple Silicon platforms maintain a separate security level for each"
-echo "installed OS, and are designed to retain their security with mixed OSes."
-echo "${BOLD}The security level of your macOS install will not be affected.${RST}"
+echo "You are asked twice for your macOS name and password: the ones you"
+echo "used when you ran the installer."
 echo
-echo "You will be prompted for login credentials two times."
-echo "Please enter your macOS credentials (for the macOS that you"
-echo "used to run the first step of the installation)."
-echo
-echo "Press enter to continue."
+echo "Press Return to continue."
 echo
 
 read
 
 while ! bputil -nc -v "$VGID"; do
     echo
-    echo "bputil failed. Did you mistype your password?"
-    echo "Press enter to try again."
+    echo "That did not work. The password may have been mistyped."
+    echo "Press Return to try again."
     read
 done
 
@@ -124,13 +96,13 @@ fi
 
 while ! kmutil configure-boot -c boot.bin --raw --entry-point 2048 --lowest-virtual-address 0 -v "$system_dir"; do
     echo
-    echo "kmutil failed. Did you mistype your password?"
-    echo "Press enter to try again."
+    echo "That did not work. The password may have been mistyped."
+    echo "Press Return to try again."
     read
 done
 
 echo
-echo "Wrapping up..."
+echo "Finishing"
 echo
 
 mount -u -w "$system_dir"
@@ -144,7 +116,7 @@ if [ -e "$system_dir/System/Library/CoreServices/SystemVersion-disabled.plist" ]
 fi
 
 echo
-echo "Installation complete! Press enter to reboot."
+echo "Done. Press Return to start $DISTRO."
 read
 
 reboot
