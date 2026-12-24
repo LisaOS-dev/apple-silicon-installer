@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 """A step that takes minutes shows that it is running (the owner at the first
 M1 iMac, 24 Dec 2026: "better ux, here feels like stuck")."""
-import errno, io, os, pathlib, re, subprocess, sys, threading, time, types, unittest
+import contextlib, errno, getpass, io, os, pathlib, re, subprocess, sys, threading, time, types, unittest
 from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "src"))
 import lisa_mac
@@ -90,6 +90,50 @@ class Rows(unittest.TestCase):
         s, out = screen(); s.start("Checking the copy")
         with mock.patch("lisa_screen.getpass.getpass", return_value="secret") as typed: self.assertEqual(s.password("macOS password for me"), "secret")
         self.assertEqual(lines(out)[0], "  ✓ Checking the copy"); self.assertIn("macOS password for me", typed.call_args[0][0]); self.assertNotIn("secret", out.getvalue())
+
+    def test_a_password_that_would_be_seen_is_not_asked(self):
+        def seen(*_): import warnings; warnings.warn("echo", getpass.GetPassWarning); return "secret"
+        from lisa_preflight import Refused
+        import lisa_screen
+        for s in (screen()[0], lisa_screen.Quiet()):
+            with mock.patch("lisa_screen.getpass.getpass", seen), self.assertRaises(Refused) as e: s.password("macOS password for me")
+            self.assertIn("hide", e.exception.why)
+
+    NOW = [dict(uuid="A", type="Apple_APFS_ISC", size=5 * 10**8), dict(uuid="M", type="Apple_APFS", size=2450 * 10**8), dict(uuid="X", type="x", name="A partition of the person's own with a long name", size=10**9)]
+    LATER = [NOW[0], dict(NOW[1], size=1610 * 10**8), dict(uuid=None, name="Lisa: startup", size=25 * 10**8), NOW[2]]
+    UNDO = [f"  {'Linux Filesystem':<20}{81.0:9.1f} GB  0F0E0D0C-0B0A-0908-0706-050403020100"]
+
+    def test_everything_before_a_yes_fits_a_narrow_window(self):
+        for columns in (32, 40, 57, 80):
+            for env in ({}, {"NO_COLOR": "1"}, {"TERM": "dumb"}):
+                with self.subTest(columns=columns, env=env), mock.patch("lisa_screen.shutil.get_terminal_size", return_value=os.terminal_size((columns, 24))):
+                    s, out = screen(**env); s.disk(self.NOW, self.LATER, {"M": "macOS"}); s.show(self.UNDO)
+                    said = out.getvalue(); rows = ANSI.sub("", said).split("\n")
+                    if columns > 38: self.assertLess(max(map(len, rows)), columns)
+                    else: self.assertLess(max(len(r) for r in rows if "0F0E" not in r), columns)
+                    if env: self.assertNotIn("\x1b", said)
+                    flat = " ".join(" ".join(rows).split())
+                    for words in ("245.0 GB", "161.0 GB", "2.5 GB", "A partition of the person's own with a long name", "81.0 GB", "0F0E0D0C-0B0A-0908-0706-050403020100"): self.assertIn(words, flat)
+                    if columns < 57: self.assertRegex(flat, r"macOS now 245\.0 GB after 161\.0 GB .*Lisa: startup new 2\.5 GB")
+
+    def test_a_question_has_no_escapes_where_none_are_wanted(self):
+        for env, colored in (({}, True), ({"NO_COLOR": "1"}, False), ({"TERM": "dumb"}, False)):
+            out, asked = Out(), []
+            with mock.patch.dict(os.environ):
+                os.environ.pop("NO_COLOR", None); os.environ.update({"TERM": "xterm", **env}); t = lisa_main.Terminal(out)
+            answers = iter(["60", "no"]); seen = io.StringIO()
+            with mock.patch("builtins.input", lambda *a: asked.extend(a) or next(answers)), mock.patch.object(sys, "stdin", io.StringIO()), contextlib.redirect_stdout(seen):
+                self.assertEqual(t.size(34 * 10**9, 84 * 10**9), 60 * 10**9); self.assertFalse(t.yes("Change the disk this way?"))
+            said = out.getvalue() + seen.getvalue() + "".join(asked)
+            self.assertIn("Change the disk this way?", ANSI.sub("", said)); self.assertEqual("\x1b" in said, colored)
+
+    def test_a_long_question_breaks_between_words(self):
+        with mock.patch("lisa_screen.shutil.get_terminal_size", return_value=os.terminal_size((40, 24))):
+            s, out = screen(); question = "Everything you keep in Lisa on this Mac will be lost. Remove it? (yes/no) "
+            t = lisa_main.Terminal(out); asked = []
+            with mock.patch("builtins.input", lambda *a: asked.extend(a) or "no"), mock.patch.object(sys, "stdin", io.StringIO()), contextlib.redirect_stdout(out): t.ask(question)
+            rows = ANSI.sub("", out.getvalue() + "".join(asked)).split("\n")
+            self.assertLess(max(map(len, rows)), 40); self.assertIn(question.strip(), " ".join(" ".join(rows).split()))
 
     def test_a_page_is_alone_in_the_window(self):
         s, out = screen(); s.page("Press and *hold* it.\n"); self.assertTrue(out.getvalue().startswith("\x1b[2J\x1b[H")); self.assertIn("\x1b[1mhold\x1b[0m", out.getvalue())

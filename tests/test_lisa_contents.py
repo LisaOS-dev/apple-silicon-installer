@@ -2,7 +2,7 @@
 """The startup volume is judged where it is used, not where the step began.
 Upstream's installers need macOS, so each is a stand-in that says when it ran;
 its menu, with the password and `bless`, is the real one."""
-import contextlib, io, pathlib, subprocess, sys, types, unittest, unittest.mock
+import contextlib, io, logging, pathlib, subprocess, sys, types, unittest, unittest.mock
 sys.path[:0] = [str(pathlib.Path(__file__).parent), str(pathlib.Path(__file__).parent.parent / "src")]
 import lisa_screen
 from lisa_mac import RealMac
@@ -13,7 +13,10 @@ class Installer:
     """Upstream's stub installer, by the calls Lisa makes of it."""
     def __init__(self, test): self.test, self.part, self.osi = test, None, types.SimpleNamespace(sys_volume="disk7s2")
     def __getattr__(self, name): return lambda *a: self.test.ran(name, *a)
-    def check_volume(self, part=None): self.part = part or self.part; self.test.ran("check_volume", self.part.container["APFSContainerUUID"])
+    def check_volume(self, part=None):
+        self.part = part or self.part
+        if self.test.names: self.osi = types.SimpleNamespace(sys_volume=self.test.names.pop(0))
+        self.test.ran("check_volume", self.part.container["APFSContainerUUID"])
 
 class Startup(unittest.TestCase):
     STUB, EFI = dict(uuid="STUB", type="Apple_APFS", offset=420, size=25), dict(uuid="EFI", type="EFI", offset=450, size=5)
@@ -30,6 +33,7 @@ class Startup(unittest.TestCase):
             setattr(self, name, check.start())
             self.addCleanup(check.stop)
         self.log, self.swap, self.password, self.fails = [], None, "secret", 0
+        self.names, self.devices, self.out = [], [], None
         for what, by in ((main.getpass, dict(getpass=self.typed)), (main.subprocess, dict(run=self.run_))):
             p = unittest.mock.patch.multiple(what, **by); p.start(); self.addCleanup(p.stop)
         quiet = contextlib.redirect_stdout(io.StringIO()); quiet.__enter__(); self.addCleanup(quiet.__exit__, None, None, None)
@@ -42,8 +46,8 @@ class Startup(unittest.TestCase):
     def typed(self, prompt): self.ran("password"); return self.password
 
     def run_(self, args, **kw):
-        self.ran(args[0])
-        if self.fails: self.fails -= 1; raise subprocess.CalledProcessError(1, args)
+        self.ran(args[0]); self.devices += [args[args.index("--device") + 1]] if "--device" in args else []
+        if self.fails: self.fails -= 1; raise subprocess.CalledProcessError(1, args, self.out)
 
     def ran(self, name, *a):
         self.log.append(name)
@@ -66,6 +70,42 @@ class Startup(unittest.TestCase):
         self.assertEqual(asked, ["macOS password for me"] * 2); text = " ".join(said)
         self.assertIn("may have been mistyped", text); self.assertIn("what this Mac starts", text)
         for words in ("credentials", "bless", "boot volume", "new OS"): self.assertNotIn(words, text)
+
+    def choosing(self):
+        """The step from its start; what the person read, and the log."""
+        said, kept = [], io.StringIO()
+        class Seen(lisa_screen.Quiet):
+            start = say = error = lambda self, text: said.append(text)
+            def password(_, question): self.ran("password"); return self.password
+        self.mac.screen, hand = Seen(), logging.StreamHandler(kept); log = logging.getLogger(); level = log.level
+        log.addHandler(hand); log.setLevel(logging.DEBUG)
+        try: self.mac.choose_start([self.STUB, self.EFI], self.seen)
+        except Exception as error: said.append(error)
+        finally: log.removeHandler(hand); log.setLevel(level)
+        return said, kept.getvalue()
+
+    def test_the_volume_is_named_as_the_last_look_found_it(self):
+        # macOS may number its disks anew while a password is typed (ASTRA, 24 Dec 2026).
+        for password, fails in (("secret", 0), ("secret", 1), ("secret ", 1)):
+            with self.subTest(password=password, fails=fails):
+                self.devices, self.password, self.fails = [], password, fails
+                self.names = ["disk7s2", "disk8s2", "disk9s2"]; self.choosing()
+                self.assertEqual(self.devices, ["/dev/disk8s2", "/dev/disk9s2"][:fails + 1])
+
+    def test_what_bless_says_is_never_kept(self):
+        for password in ("hunter2", "hunter2 "):
+            self.password, self.fails, self.out = password, 1, b"no such device: hunter2 "
+            said, log = self.choosing()
+            self.assertNotIn("hunter2", log + " ".join(map(str, said))); self.assertIn("exit 1", log)
+
+    def test_a_refusal_that_is_no_typing_mistake_is_said_and_ends(self):
+        from lisa_preflight import Refused
+        self.fails, self.out = 99, b"Can't access device"
+        said, _ = self.choosing(); text = " ".join(map(str, said))
+        self.assertIsInstance(said[-1], Refused); self.assertEqual(self.log.count("bless"), 3); self.assertNotIn("prepare_for_step2", self.log)
+        self.assertIn("did not say it was the password", text); self.assertIn("Ctrl-C", text); self.assertIn("Restart this Mac", said[-1].todo)
+        self.fails, self.out, self.log = 1, b"Authentication error: wrong password", []
+        said, _ = self.choosing(); self.assertIn("The password was not right", " ".join(map(str, said)))
 
     def test_another_container_is_not_started(self):
         self.mac.choose_start([self.STUB, self.EFI], self.seen); self.assertEqual(self.log[-2:], ["bless", "prepare_for_step2"])
