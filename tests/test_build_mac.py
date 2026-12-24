@@ -15,6 +15,14 @@ class Build(unittest.TestCase):
         self.assertEqual(list(build_mac.cpio(odc(*rows))), rows)
         with self.assertRaises(SystemExit): list(build_mac.cpio(odc(*rows)[:-90]))
 
+    def test_what_macos_kept_beside_a_file_stays_out(self):
+        # 24 Dec 2026, the first M1 iMac: venv met `._activate` and said "invalid start byte" to the person.
+        from unittest import mock
+        rows = [("./Versions/3.13/lib/venv/activate", 0o100644, b"a"), ("./Versions/3.13/lib/venv/._activate", 0o100644, b"\0\5\x16\7\xa3"), ("./Versions/3.13/lib/_x.py", 0o100644, b"x")]
+        with mock.patch.object(build_mac.subprocess, "run", return_value=mock.Mock(stdout=gzip.compress(odc(*rows)))):
+            names = [name.rsplit("/", 1)[1] for name, _, _ in build_mac.framework("p.pkg")]
+        self.assertEqual(names, ["activate", "_x.py"])
+
     def test_another_part_is_refused(self):
         with tempfile.TemporaryDirectory() as d:
             (pathlib.Path(d) / "p.whl").write_bytes(b"other")
