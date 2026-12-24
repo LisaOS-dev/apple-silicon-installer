@@ -1,0 +1,117 @@
+# SPDX-License-Identifier: MIT
+"""A step that takes minutes shows that it is running (the owner at the first
+M1 iMac, 24 Dec 2026: "better ux, here feels like stuck")."""
+import io, os, pathlib, re, sys, threading, time, types, unittest
+from unittest import mock
+sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "src"))
+import lisa_mac
+import lisa_main
+from lisa_screen import ANSI, Screen, bar, clock, left
+
+class Out(io.StringIO):
+    def __init__(self, tty=True): super().__init__(); self.tty = tty
+    def isatty(self): return self.tty
+
+def screen(tty=True, **env):
+    out = Out(tty)
+    with mock.patch.dict(os.environ, {"TERM": "xterm-256color", **env}): return Screen(out, every=0.01), out
+
+def lines(out):
+    """What stays on the screen: each line as its last return left it."""
+    return [row.split("\r")[-1].rstrip() for row in ANSI.sub("", out.getvalue()).split("\n")]
+
+class Rows(unittest.TestCase):
+    def test_the_time_is_said_as_a_person_reads_it(self):
+        self.assertEqual([clock(n) for n in (0, 9.9, 72, 3601)], ["0:00", "0:09", "1:12", "60:01"])
+
+    def test_a_step_is_there_at_once_moves_and_ends_with_a_tick(self):
+        s, out = screen(); s.start("Making the Root partition")
+        self.assertIn("Making the Root partition", ANSI.sub("", out.getvalue())); time.sleep(0.08); moved = out.getvalue()
+        self.assertGreater(moved.count("\r"), 3); self.assertNotIn("\n", moved)
+        s.start("Copying Lisa"); s.say("Lisa is ready")
+        self.assertEqual(lines(out)[:3], ["  ✓ Making the Root partition", "  ✓ Copying Lisa", "  Lisa is ready"])
+        done = out.getvalue(); time.sleep(0.05); self.assertEqual(out.getvalue(), done)
+
+    def test_a_failure_marks_the_step_it_happened_in(self):
+        s, out = screen(); s.start("Copying Lisa"); s.error("macOS could not finish a step.")
+        self.assertEqual([l for l in lines(out) if l], ["  ✕ Copying Lisa", "  macOS could not finish a step."])
+
+    def test_the_cursor_is_given_back(self):
+        for end in ("done", "error"):
+            s, out = screen(); s.start("x"); s.error("y") if end == "error" else s.done()
+            self.assertGreater(out.getvalue().rindex("\x1b[?25h"), out.getvalue().rindex("\x1b[?25l"))
+        self.assertEqual(threading.active_count(), 1)
+
+    def test_a_known_size_is_a_bar(self):
+        self.assertEqual([bar(x, 4) for x in (0, .5, .625, 1, 7)], [("", "────"), ("━━", "──"), ("━━╸", "─"), ("━━━━", ""), ("━━━━", "")])
+        self.assertEqual(left(7 * 10**8, 14 * 10**8, 30), "0.7 of 1.4 GB, 31 s left"); self.assertEqual(left(1, 14 * 10**8, 1), "0.0 of 1.4 GB")
+        s, out = screen(); s.start("Downloading Lisa"); s.part(.5, "0.7 of 1.4 GB"); time.sleep(0.05); s.done()
+        self.assertIn("50%  0.7 of 1.4 GB", ANSI.sub("", out.getvalue())); self.assertEqual(lines(out)[0], "  ✓ Downloading Lisa")
+
+    def test_no_row_is_wider_than_the_window(self):
+        for columns in (40, 80, 200):
+            with mock.patch("lisa_screen.shutil.get_terminal_size", return_value=os.terminal_size((columns, 24))):
+                s, out = screen(); s.start("macOS is changing its size. This takes a few minutes."); s.detail("Setting up Preboot volume " * 5); time.sleep(0.03)
+                s.part(.3, "0.7 of 1.4 GB, 12 min left"); time.sleep(0.03); s.done()
+                for row in re.split(r"[\r\n]", ANSI.sub("", out.getvalue())): self.assertLess(len(row), columns)
+
+    def test_a_log_and_a_plain_terminal_get_words_only(self):
+        for tty, env in ((False, {}), (True, {"TERM": "dumb"}), (True, {"NO_COLOR": "1"})):
+            s, out = screen(tty, **env); s.start("Copying Lisa"); s.part(.5); time.sleep(0.03); s.error("No.")
+            self.assertEqual(out.getvalue(), "Copying Lisa\n\n  No.\n")
+
+    def test_what_asahis_steps_print_goes_into_the_row(self):
+        s, out = screen(); s.start("Copying Lisa")
+        with s.over():
+            print("\x1b[1;35mSetting up Preboot volume...\x1b[0m"); time.sleep(0.03)
+            sys.stdout.write("\x1b[3G 42.00% (9.1 MB/s)"); time.sleep(0.03)
+        said = ANSI.sub("", out.getvalue()); self.assertIn("Setting up Preboot volume", said); self.assertIn("42%", said); self.assertNotIn("\n", said); s.done()
+
+    def test_a_slow_part_is_a_row_or_the_open_rows_words(self):
+        s, out = screen()
+        with s.wait("Checking macOS's disk"): time.sleep(0.03)
+        s.start("Making room")
+        with s.wait("Moving files"): time.sleep(0.03)
+        s.done(); self.assertEqual(lines(out)[:2], ["  ✓ Checking macOS's disk", "  ✓ Making room"]); self.assertIn("Moving files", ANSI.sub("", out.getvalue()))
+        for error in (KeyboardInterrupt, OSError):
+            s, out = screen()
+            with self.assertRaises(error):
+                with s.wait("x"): raise error
+            self.assertEqual(lines(out)[0], "  ✕ x")
+
+class Slow(unittest.TestCase):
+    def test_the_slow_looks_say_what_they_do(self):
+        said = []
+        mac = lisa_mac.RealMac.__new__(lisa_mac.RealMac); mac.kept = [lambda: said.append("read")]
+        mac.part = lambda uuid: types.SimpleNamespace(name="disk0s2")
+        mac.wait = lambda text: said.append(text) or mock.MagicMock()
+        with mock.patch.object(lisa_mac, "run", return_value=types.SimpleNamespace(returncode=0)): self.assertTrue(mac.healthy("U"))
+        self.assertIn("Checking macOS's disk", said[0]); self.assertIn("a few minutes", said[0])
+        mac.check_kept(); self.assertEqual(said[1:], ["Checking the downloads once more", "read"])
+
+class Early(unittest.TestCase):
+    """24 Dec 2026: a Return pressed in a silent minute answered the next
+    question, 84 GB for Lisa. The question after it changes the disk."""
+    def terminal(self):
+        import pty
+        person, screen = pty.openpty(); self.addCleanup(os.close, person)
+        keys = os.fdopen(screen, "r"); self.addCleanup(keys.close)
+        t = lisa_main.Terminal(out=Out(False))
+        return t, person, keys
+
+    def answer(self, ask, early, later):
+        t, person, keys = self.terminal(); os.write(person, early); time.sleep(0.05)
+        late = threading.Timer(0.2, os.write, (person, later)); late.start(); self.addCleanup(late.join)
+        with mock.patch.object(sys, "stdin", keys), mock.patch("builtins.input", lambda *a: keys.readline().rstrip("\n")), mock.patch("sys.stdout", io.StringIO()):
+            return ask(t)
+
+    def test_what_was_typed_before_a_question_is_no_answer_to_it(self):
+        self.assertIs(self.answer(lambda t: t.yes("Change the disk?"), b"yes\n", b"no\n"), False)
+        self.assertEqual(self.answer(lambda t: t.size(34 * 10**9, 84 * 10**9), b"\n\n", b"60\n"), 60 * 10**9)
+
+    def test_answers_from_a_file_are_kept(self):
+        t = lisa_main.Terminal(out=Out(False))
+        with mock.patch.object(sys, "stdin", io.StringIO("yes\n")), mock.patch("sys.stdout", io.StringIO()): self.assertTrue(t.yes("?"))
+
+if __name__ == "__main__":
+    unittest.main()
