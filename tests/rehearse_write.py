@@ -14,7 +14,7 @@ A folder where an earlier run stopped is gone on with, as the line run again
 does: the install is resumed, read and undone. With `undo` as a fifth word it
 is only undone.
 """
-import hashlib, json, os, pathlib, plistlib, subprocess, sys, types, uuid, zipfile
+import hashlib, json, os, pathlib, plistlib, signal, subprocess, sys, types, uuid, zipfile
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "src"))
 import diskutil, lisa_apple, lisa_contents, lisa_main, lisa_stage, osenum, stub, system, urlcache
 from lisa_flow import Flow
@@ -116,5 +116,6 @@ def read(mac, contents, template, package, created):
         print("STARTUP", label, len(files), "files", sum(p.stat().st_size for p in files), "bytes", flush=True)
 
 if __name__ == "__main__":
+    signal.signal(signal.SIGHUP, lisa_main.closed)  # as the program has it: the window can be closed
     main(*map(os.path.abspath, sys.argv[1:4]), *sys.argv[4:6])
     print("WRITE-REHEARSAL-PASS")
