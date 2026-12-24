@@ -21,7 +21,7 @@ class FakeMac:
         self.rows, self.cut, self.acts, self.made = copy.deepcopy(BEFORE), cut, 0, 0
         self.startup, self.healthy, self.files, self.room = "macOS", True, True, True
         self.written, self.copy, self.booter, self.grows, self.log = None, None, False, True, []
-        self.stores, self.marks, self.leaves = {}, {}, 0
+        self.stores, self.marks, self.leaves, self.blank = {}, {}, 0, "empty"
 
     def _act(self, name, *halves):
         self.log.append(name)
@@ -63,7 +63,7 @@ class FakeMac:
             # partition is still there, grown over the free space after it.
             self.leaves -= 1; self.stores.pop(gone["uuid"])
             r.update(type="Apple_KFS", uuid="K-" + r["uuid"], size=min(x["offset"] for x in self.rows if x["offset"] > r["offset"]) - r["offset"])
-            self.marks[r["uuid"]] = "empty"
+            self.marks[r["uuid"]] = self.blank
             return self._act("remove")
         halves = [lambda: (self.rows.remove(r), r["type"] == "EFI" and setattr(self, "copy", None))]
         # Measured on macOS 27.2.1 (probe 7): emptied, then for a moment another
@@ -379,10 +379,36 @@ class NotOurs(Base):
                 with self.assertRaises(PowerCut): flow.undo(flow.going())
                 if flow.record.stopped_at() == "undo:U1" and len(mac.rows) == len(BEFORE): break
             mac.cut = None
-            mac.rows.append(row("OTHER", "Apple_KFS", 401 * G, size)); mac.marks["OTHER"] = "ext4 other"
-            rows, log = mac.table(), list(mac.log)
-            with self.assertRaises(Unexplained): flow.undo(flow.going())
+            mac.rows.append(row("OTHER", "Apple_KFS", 401 * G, size)); rows, log = mac.table(), list(mac.log)
+            for mac.marks["OTHER"] in ("ext4 other", "empty"):  # a blank beginning says nothing of the rest
+                with self.assertRaisesRegex(Refused, "whose this one is"): flow.undo(flow.going())
+                self.assertEqual((mac.table(), mac.log), (rows, log))
+
+    def test_a_leftover_is_in_the_record_before_it_is_taken_out(self):
+        def left():
+            mac = FakeMac(); flow = self.flow(mac); flow.install("I", PLAN); mac.startup, mac.leaves, mac.cut = "macOS", 1, None
+            real = mac.remove
+            def remove(gone, seen):
+                if gone["type"] == "Apple_KFS": raise PowerCut("before the leftover")
+                real(gone, seen)
+            mac.remove = remove
+            with self.assertRaises(PowerCut): flow.undo(flow.going())
+            mac.remove = real
+            return mac, flow
+        mac, flow = left(); self.assertEqual([r["uuid"] for r in flow.going()], ["K-U1"])
+        flow.undo(flow.going()); self.assertEqual(mac.table(), BEFORE)
+        for change in (dict(uuid="OTHER"), dict(size=G), dict(type="EFI"), dict(offset=402 * G)):
+            mac, flow = left(); mac._row("K-U1").update(change); mac.marks["OTHER"] = "empty"; rows, log = mac.table(), list(mac.log)
+            with self.subTest(change), self.assertRaises((Unexplained, Refused)): flow.undo(flow.going())
             self.assertEqual((mac.table(), mac.log), (rows, log))
+        mac, flow = left(); mac.marks["K-U1"] = "ext4 other"; rows = mac.table()
+        with self.assertRaises(Unexplained): flow.undo(flow.going())
+        self.assertEqual(mac.table(), rows)
+
+    def test_a_leftover_that_is_not_blank_is_not_taken_out(self):
+        mac = FakeMac(); flow = self.flow(mac); flow.install("I", PLAN); mac.startup, mac.leaves, mac.blank = "macOS", 1, "other 1"
+        with self.assertRaises(Unexplained): flow.undo(flow.going())
+        self.assertIn("K-U1", [r["uuid"] for r in mac.table()])
 
     def test_a_partition_that_became_another_kind_during_an_undo(self):
         mac = FakeMac(); flow = self.flow(mac); flow.install("I", PLAN); mac.startup, mac.cut = "macOS", mac.acts
