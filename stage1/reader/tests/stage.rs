@@ -25,11 +25,20 @@ fn ordered_files_and_only_payload() {
     });
     assert_eq!(names, ["m1n1/boot.bin"]);
     assert_eq!(result.unwrap(), b"new");
-    for bad in [None, Some(b"bare".to_vec()), Some(wrapped(b"")), Some(wrapped(b"old")[..65].to_vec())] {
+    for bad in [
+        None,
+        Some(b"bare".to_vec()),
+        Some(wrapped(b"")),
+        Some(wrapped(b"old")[..65].to_vec()),
+    ] {
         let mut names = vec![];
         let result = choose(|name| {
             names.push(name);
-            if names.len() == 1 { bad.as_deref().and_then(decode) } else { decode(&wrapped(b"old")) }
+            if names.len() == 1 {
+                bad.as_deref().and_then(decode)
+            } else {
+                decode(&wrapped(b"old"))
+            }
         });
         assert_eq!(names, ["m1n1/boot.bin", "m1n1/boot.prev"]);
         assert_eq!(result.unwrap(), b"old");
@@ -57,9 +66,17 @@ fn damaged_header_body_and_length() {
 fn short_reads_errors_and_zero_progress() {
     let bytes = wrapped(b"new");
     let mut src = &bytes[..];
-    assert_eq!(read(bytes.len() as u64, |b| src.read(&mut b[..1]).ok()).unwrap(), b"new");
+    assert_eq!(
+        read(bytes.len() as u64, |b| src.read(&mut b[..1]).ok()).unwrap(),
+        b"new"
+    );
     for fail in [None, Some(0)] {
         let mut src = &bytes[..64];
-        assert!(read(bytes.len() as u64, |b| if src.is_empty() {fail} else {src.read(b).ok()}).is_none());
+        assert!(read(bytes.len() as u64, |b| if src.is_empty() {
+            fail
+        } else {
+            src.read(b).ok()
+        })
+        .is_none());
     }
 }

@@ -4,7 +4,7 @@ and the system, fed from files already kept and checked on this disk."""
 import copy, json, os, shutil, subprocess, unicodedata, zipfile
 
 import asahi_firmware.core
-import lisa_last_step, main, osinstall, stub
+import lisa_last_step, lisa_stage, main, osinstall, stub
 from lisa_mac import HEAD, mark
 from lisa_signed import NotSigned
 
@@ -14,7 +14,8 @@ NAME = "Lisa"
 class Contents(main.InstallerMain):
     """Upstream's menu is not used: only its boot steps are."""
 
-    def __init__(self, sysinfo, dutil, osinfo, cur_os, template, package, restore):
+    def __init__(self, sysinfo, dutil, osinfo, cur_os, template, package, restore, stage):
+        self.stage = stage
         self.expert, self.credentials_validated = False, False
         self.sysinfo, self.dutil, self.osinfo, self.cur_os = sysinfo, dutil, osinfo, cur_os
         self.template, self.package, self.restore = template, package, restore
@@ -51,6 +52,11 @@ class Contents(main.InstallerMain):
         self.osins.install(self.ins)
         for target in self.osins.idata_targets:
             self.ins.collect_installer_data(target)
+        efi, = [row for row in created if row["type"] == "EFI"]
+        fat, = [part for part in self.template["partitions"] if part["type"] == "EFI"]
+        number = self.volume_id(fat, record["install"])
+        self.osins.efi_part = mac.judged(efi, f"fat {number:08x}")
+        lisa_stage.install(self.dutil.mount(self.osins.efi_part.name), self.stage)
         self._copy_of_the_record(record)
         os.sync()
 
@@ -98,9 +104,16 @@ class Contents(main.InstallerMain):
 
     def choose_start(self, mac, created, seen):
         self.ins = self.ins or stub.StubInstaller(self.sysinfo, self.dutil, self.osinfo)
-        self.before_bless = lambda: self._startup(mac, created[0], seen)
+        def check_start():
+            self._startup(mac, created[0], seen)
+            self.ins.get_paths()
+            efi, = [row for row in created if row["type"] == "EFI"]
+            partition = mac.judged(efi, seen[efi["uuid"]])
+            lisa_stage.verify(self.dutil.mount(partition.name), self.stage)
+            lisa_stage.verify_boot_object(self.ins.boot_obj_path, efi["uuid"])
+
+        self.before_bless = check_start
         self.before_bless()
-        self.ins.get_paths()
         self.ins.prepare_for_bless()
         self.bless()
         self.ins.prepare_for_step2()

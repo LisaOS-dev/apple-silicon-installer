@@ -22,7 +22,12 @@ class Startup(unittest.TestCase):
         fakes["asahi_firmware"].core = fakes["asahi_firmware.core"]; fakes["stub"].StubInstaller = lambda *a: Installer(self)
         patch = unittest.mock.patch.dict(sys.modules, fakes); patch.start(); self.addCleanup(patch.stop); [sys.modules.pop(n, None) for n in ("lisa_contents", "main")]
         import lisa_contents, main
-        self.contents = lisa_contents.Contents(types.SimpleNamespace(boot_mode="macOS", login_user="me"), None, None, None, {"partitions": []}, "none", dict(version=main.IPSW_VERSIONS[-1].version, path="kept"))
+        self.contents = lisa_contents.Contents(types.SimpleNamespace(boot_mode="macOS", login_user="me"), None, None, None, {"partitions": []}, "none", dict(version=main.IPSW_VERSIONS[-1].version, path="kept"), b"wrapped")
+        self.contents.dutil = types.SimpleNamespace(mount=lambda name: "/efi")
+        for name in ("verify", "verify_boot_object"):
+            check = unittest.mock.patch.object(lisa_contents.lisa_stage, name)
+            setattr(self, name, check.start())
+            self.addCleanup(check.stop)
         self.log, self.swap, self.password, self.fails = [], None, "secret", 0
         for what, by in ((main.getpass, dict(getpass=self.typed)), (main.subprocess, dict(run=self.run_))):
             p = unittest.mock.patch.multiple(what, **by); p.start(); self.addCleanup(p.stop)
@@ -66,6 +71,20 @@ class Startup(unittest.TestCase):
         self.log, self.swap = [], None
         with self.assertRaises(Unexplained): self.mac.choose_start([self.STUB, self.EFI], self.seen)
         self.assertEqual(self.log, [])
+
+
+    def test_both_copies_and_the_reader_are_checked_after_the_password(self):
+        from lisa_signed import NotSigned
+        for check in (self.verify, self.verify_boot_object):
+            with self.subTest(name=check):
+                self.contents.credentials_validated = False
+                self.log = []
+                check.side_effect = [None, NotSigned('changed during password entry')]
+                with self.assertRaises(NotSigned):
+                    self.mac.choose_start([self.STUB, self.EFI], self.seen)
+                self.assertIn("password", self.log)
+                self.assertNotIn("bless", self.log)
+                check.side_effect = None
 
 if __name__ == "__main__":
     unittest.main()

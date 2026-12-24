@@ -10,6 +10,9 @@ class Stage(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
+        sync = patch.object(stage.os, "sync")
+        self.sync = sync.start()
+        self.addCleanup(sync.stop)
         self.root = Path(folder.name)
         self.reader = self.root/'reader'
         self.reader.write_bytes(b'reader')
@@ -64,3 +67,23 @@ class Stage(unittest.TestCase):
         with self.assertRaises(NotSigned): stage.install(self.root,self.header+self.raw)
         self.assertEqual((dest/'boot.bin').read_bytes(),b'other')
         self.assertFalse((dest/'boot.prev').exists())
+
+    def test_stop_after_spare_leaves_primary_unchanged(self):
+        dest = self.root/'m1n1'
+        dest.mkdir()
+        (dest/'boot.bin').write_bytes(self.raw)
+        self.sync.side_effect = InterruptedError()
+        with self.assertRaises(InterruptedError):
+            stage.install(self.root, self.package(self.raw))
+        self.assertEqual((dest/'boot.prev').read_bytes(), self.header+self.raw)
+        self.assertEqual((dest/'boot.bin').read_bytes(), self.raw)
+
+    def test_boot_object_has_this_reader_and_esp(self):
+        import m1n1
+        stub = self.root/'stub'
+        with patch.object(stage, 'reader', return_value=b'reader'):
+            m1n1.build(self.reader, stub, ['chosen.asahi,efi-system-partition=abc', 'chainload=abc;m1n1/boot.bin'])
+            stage.verify_boot_object(stub, 'ABC')
+            with self.assertRaises(NotSigned): stage.verify_boot_object(stub, 'xyz')
+            stub.write_bytes(b'old'+stub.read_bytes())
+            with self.assertRaises(NotSigned): stage.verify_boot_object(stub, 'abc')

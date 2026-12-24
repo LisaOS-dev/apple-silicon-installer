@@ -1,0 +1,186 @@
+diff --git a/rust/Cargo.toml b/rust/Cargo.toml
+index 9719fe8..aaefc0d 100644
+--- a/rust/Cargo.toml
++++ b/rust/Cargo.toml
+@@ -11,6 +11,7 @@ crate-type = [ "staticlib" ]
+
+ # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+ [dependencies]
++lisa-stage = { path = "lisa-stage" }
+ fatfs = { git = "https://github.com/rafalh/rust-fatfs", rev = "4eccb50d011146fbed20e133d33b22f3c27292e7", default-features = false, features = ["lfn", "alloc"], optional = true }
+ sha1_smol = { version = "1.0.1" }
+ uuid = {  version = "1.23", default-features = false, optional = true }
+diff --git a/rust/Cargo.lock b/rust/Cargo.lock
+index ab2c30e..e0a4d49 100644
+--- a/rust/Cargo.lock
++++ b/rust/Cargo.lock
+@@ -8,6 +8,50 @@ version = "2.13.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "b4388bee8683e3d04af747c73422af53102d2bd24d9eadb6cbc100baef4b43f8"
+
++[[package]]
++name = "block-buffer"
++version = "0.10.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "3078c7629b62d3f0439517fa394996acacc5cbc91c5a20d8c658e77abd503a71"
++dependencies = [
++ "generic-array",
++]
++
++[[package]]
++name = "cfg-if"
++version = "1.0.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
++
++[[package]]
++name = "cpufeatures"
++version = "0.2.17"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "59ed5838eebb26a2bb2e58f6d5b5316989ae9d08bab10e0e6d103e656d1b0280"
++dependencies = [
++ "libc",
++]
++
++[[package]]
++name = "crypto-common"
++version = "0.1.7"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "78c8292055d1c1df0cce5d180393dc8cce0abec0a7102adb6c7b1eef6016d60a"
++dependencies = [
++ "generic-array",
++ "typenum",
++]
++
++[[package]]
++name = "digest"
++version = "0.10.7"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "9ed9a281f7bc9b7576e61468ba615a66a5c8cfdff42420a70aa82701a3b1e292"
++dependencies = [
++ "block-buffer",
++ "crypto-common",
++]
++
+ [[package]]
+ name = "fatfs"
+ version = "0.4.0"
+@@ -17,6 +61,29 @@ dependencies = [
+  "log",
+ ]
+
++[[package]]
++name = "generic-array"
++version = "0.14.7"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "85649ca51fd72272d7821adaf274ad91c288277713d9c18820d8499a7ff69e9a"
++dependencies = [
++ "typenum",
++ "version_check",
++]
++
++[[package]]
++name = "libc"
++version = "0.2.191"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
++
++[[package]]
++name = "lisa-stage"
++version = "0.1.0"
++dependencies = [
++ "sha2",
++]
++
+ [[package]]
+ name = "log"
+ version = "0.4.33"
+@@ -28,6 +95,7 @@ name = "rust"
+ version = "0.1.0"
+ dependencies = [
+  "fatfs",
++ "lisa-stage",
+  "sha1_smol",
+  "uuid",
+  "versions",
+@@ -39,12 +107,35 @@ version = "1.0.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "bbfa15b3dddfee50a0fff136974b3e1bde555604ba463834a7eb7deb6417705d"
+
++[[package]]
++name = "sha2"
++version = "0.10.9"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a7507d819769d01a365ab707794a4084392c824f54a7a6a7862f8c3d0892b283"
++dependencies = [
++ "cfg-if",
++ "cpufeatures",
++ "digest",
++]
++
++[[package]]
++name = "typenum"
++version = "1.20.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
++
+ [[package]]
+ name = "uuid"
+ version = "1.23.4"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "bf80a72845275afea99e7f2b434723d3bc7e38470fcd1c7ed39a599c73319a53"
+
++[[package]]
++name = "version_check"
++version = "0.9.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
++
+ [[package]]
+ name = "versions"
+ version = "0.1.0"
+diff --git a/rust/src/chainload.rs b/rust/src/chainload.rs
+index 22b7315..af80079 100644
+--- a/rust/src/chainload.rs
++++ b/rust/src/chainload.rs
+@@ -39,6 +39,10 @@ fn load_image(spec: &str) -> Result<Vec<u8>, Error> {
+     let uuid = Uuid::parse_str(args.next().ok_or(Error::BadArgs)?).or(Err(Error::BadArgs))?;
+     let path = args.next().ok_or(Error::BadArgs)?;
+
++    if path != "m1n1/boot.bin" || args.next().is_some() {
++        return Err(Error::BadArgs);
++    }
++
+     let part = {
+         let storage = nvme::NVMEStorage::new(1, 0);
+         let mut pt = gpt::GPT::new(storage)?;
+@@ -58,22 +62,13 @@ fn load_image(spec: &str) -> Result<Vec<u8>, Error> {
+     let opts = FsOptions::new().update_accessed_date(false);
+
+     let fs = FileSystem::new(storage, opts)?;
+-    let mut file = fs.root_dir().open_file(path)?;
+-
+-    let size = file.seek(SeekFrom::End(0))? as usize;
+-    file.seek(SeekFrom::Start(0))?;
+-
+-    println!("File size: {}", size);
+-
+-    let mut buf: Vec<u8> = vec![0; size];
+-    let mut slice = &mut buf[..];
+-    while !slice.is_empty() {
+-        let read = file.read(slice)?;
+-        slice = &mut slice[read..];
+-    }
+-    println!("File read successfully");
+-
+-    Ok(buf)
++    lisa_stage::choose(|name| {
++        let mut file = fs.root_dir().open_file(name).ok()?;
++        let size = file.seek(SeekFrom::End(0)).ok()?;
++        file.seek(SeekFrom::Start(0)).ok()?;
++        lisa_stage::read(size, |dst| file.read(dst).ok())
++    })
++    .ok_or(Error::Unknown)
+ }
+
+ #[no_mangle]

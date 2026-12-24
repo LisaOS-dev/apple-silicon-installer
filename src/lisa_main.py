@@ -11,7 +11,7 @@ import json, logging, os, shutil, subprocess, sys, time, uuid, zipfile
 os.environ["DISTRO"] = "Lisa"
 os.environ["DISTRO_DOCS"] = "https://docs.lisaos.dev/system/install"
 
-import lisa_apple, lisa_release
+import lisa_apple, lisa_release, lisa_stage
 from lisa_flow import Flow
 from lisa_preflight import ENDING, GB, Refused, attended, known, local, package, shrink
 from lisa_record import DIRECTORY, Record, Unexplained
@@ -146,12 +146,13 @@ class Program:
         try:
             with zipfile.ZipFile(path) as z:
                 template = read_json(z.read("installer_data.json"))
+                stage = lisa_stage.preflight(template, z)
         except (KeyError, ValueError, zipfile.BadZipFile) as error:
             raise NotSigned(f"the package cannot be read: {error!r}")
-        self.mac.kept = (lambda: lisa_release.check(path, word["length"], word["sha256"]), lambda: lisa_apple.check(apple, want))
+        self.mac.kept = (lambda: lisa_release.check(path, word["length"], word["sha256"]), lambda: lisa_apple.check(apple, want), lisa_stage.reader)
         import lisa_contents
         self.mac.contents = lisa_contents.Contents(self.sysinfo, self.dutil, self.osinfo, self.cur_os, template, path,
-                                                   {"version": pins["version"], "path": apple})
+                                                   {"version": pins["version"], "path": apple}, stage)
         return template
 
     def wanted_from_apple(self):
