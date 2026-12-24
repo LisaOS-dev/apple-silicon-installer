@@ -110,12 +110,13 @@ class Contents(main.InstallerMain):
     def choose_start(self, mac, created, seen):
         self.ins = self.ins or stub.StubInstaller(self.sysinfo, self.dutil, self.osinfo)
         def check_start():
-            self._startup(mac, created[0], seen)
-            self.ins.get_paths()
-            efi, = [row for row in created if row["type"] == "EFI"]
-            partition = mac.judged(efi, seen[efi["uuid"]])
-            lisa_stage.verify(self.dutil.mount(partition.name), self.stage)
-            lisa_stage.verify_boot_object(self.ins.boot_obj_path, efi["uuid"])
+            with mac.wait("Checking what was copied"):
+                self._startup(mac, created[0], seen)
+                self.ins.get_paths()
+                efi, = [row for row in created if row["type"] == "EFI"]
+                partition = mac.judged(efi, seen[efi["uuid"]])
+                lisa_stage.verify(self.dutil.mount(partition.name), self.stage)
+                lisa_stage.verify_boot_object(self.ins.boot_obj_path, efi["uuid"])
 
         self.before_bless = check_start
         self.before_bless()

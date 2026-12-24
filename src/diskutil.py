@@ -22,6 +22,11 @@ class DiskUtil:
     def __init__(self):
         self.verbose = "-v" in sys.argv
 
+    @staticmethod
+    def follow(args):
+        """Run a tool the person watches; the installer's screen takes its place."""
+        subprocess.run(args, check=True)
+
     def action(self, *args, verbose=False):
         if verbose == 2:
             capture = False
@@ -36,7 +41,7 @@ class DiskUtil:
                                stderr=subprocess.STDOUT)
             logging.debug(f"process output: {p.stdout}")
         else:
-            subprocess.run(["diskutil"] + list(args), check=True)
+            self.follow(["diskutil"] + list(args))
 
     def get(self, *args):
         logging.debug(f"get: diskutil {args!r}")

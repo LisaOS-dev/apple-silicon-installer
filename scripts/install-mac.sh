@@ -15,6 +15,63 @@ main() {
 
     stop() { printf '%s\nNo partitions were changed.\n' "$1" >&2; exit 1; }
 
+    moving=; [ ! -t 1 ] || [ "${TERM:-dumb}" = dumb ] || [ -n "${NO_COLOR:-}" ] || moving=yes
+    job=
+    trap 'code=$?; [ -z "$job" ] || kill "$job" 2>/dev/null || :; [ -z "$moving" ] || printf "\\033[?25h"; exit $code' EXIT
+    trap 'exit 130' HUP INT TERM
+
+    # Lisa's own letters, lit from left to right. awk on a Mac may count bytes,
+    # so the letters are plain here: # is a whole block, ^ and _ its halves.
+    welcome() {
+        [ -n "$moving" ] && [ "$(tput cols 2>/dev/null || echo 80)" -ge 52 ] || { printf '\nLisa\n'; return 0; }
+        printf '\033[?25l'
+        awk 'BEGIN {
+            m[1] = "##              ##   __######__      _######_"
+            m[2] = "##              ##   ##      ^#^   _#^      ^#_"
+            m[3] = "##              ##   ##_          ##^        ^##"
+            m[4] = "##              ##    ^^^####__   ##          ##"
+            m[5] = "##              ##           ^##  ##_        _##"
+            m[6] = "##_             ##  ___      _##   ##_      _###"
+            m[7] = " ^############  ##   ^^######^^     ^^######^ ##"
+            split("75 111 147 183 219", hue, " ")
+            printf "\n\n\n\n\n\n\n\n"
+            for (edge = 2; edge <= 58; edge += 2) {
+                frame = "\033[7A"
+                for (y = 1; y <= 7; y++) {
+                    frame = frame "\r\033[2K  "
+                    for (x = 1; x <= length(m[y]) && x <= edge; x++) {
+                        c = substr(m[y], x, 1)
+                        if (c == " ") { frame = frame c; continue }
+                        frame = frame "\033[38;5;" (edge < 54 && edge - x < 5 ? 231 : hue[int((x - 1) * 5 / 48) + 1]) "m" (c == "#" ? "█" : c == "^" ? "▀" : "▄")
+                    }
+                    frame = frame "\033[0m\n"
+                }
+                printf "%s", frame; fflush()
+                system("sleep 0.02")
+            }
+        }' </dev/null
+        printf '\033[?25h'
+    }
+
+    # busy <words> <command…>: the words move until the command ends.
+    busy() {
+        words=$1; shift
+        [ -n "$moving" ] || { echo "$words"; "$@" </dev/null; return; }
+        printf '\033[?25l'
+        "$@" </dev/null & job=$!
+        while kill -0 "$job" 2>/dev/null; do
+            for mark in ⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏; do
+                printf '\r\033[2K  \033[38;5;117m%s\033[0m \033[1m%s\033[0m' "$mark" "$words"
+                sleep 0.1
+                kill -0 "$job" 2>/dev/null || break
+            done
+        done
+        code=0; wait "$job" || code=$?; job=
+        [ "$code" = 0 ] && mark='\033[38;5;78m✓' || mark='\033[38;5;203m✕'
+        printf "\\r\\033[2K  $mark\\033[0m %s\\n\\033[?25h" "$words"
+        return "$code"
+    }
+
     [ "$(uname -s)" = Darwin ] || stop "This installer runs in macOS, on the Mac Lisa goes on."
     # A Terminal opened with Rosetta is told of another processor.
     chip=$(arch -arm64 sysctl -n machdep.cpu.brand_string 2>/dev/null || sysctl -n machdep.cpu.brand_string 2>/dev/null || :)
@@ -30,13 +87,14 @@ main() {
 
     work=$(mktemp -d /private/tmp/lisa-installer.XXXXXX) || stop "There is no room for the installer."
     cd "$work"
-    echo "Downloading the Lisa installer"
-    curl -fsSL --proto '=https' --proto-redir '=https' --retry 5 -o "$installer" "$origin/$installer" ||
+    welcome
+    printf '\n  Welcome. This puts Lisa on this Mac, beside macOS.\n  macOS and your files stay, and nothing changes until you say yes.\n\n'
+    busy "Downloading the Lisa installer" curl -fsSL --proto '=https' --proto-redir '=https' --retry 5 -o "$installer" "$origin/$installer" ||
         stop "The installer could not be downloaded. Check the network and run this line again."
     found=$(shasum -a 256 "$installer" | cut -d' ' -f1)
     [ "$found" = "$sha256" ] || stop "The installer is not the one this line was published with."
-    tar xf "$installer" || stop "The installer could not be unpacked."
-    echo "The installer changes this Mac's disk, so macOS asks for your password."
+    busy "Unpacking it" tar xf "$installer" || stop "The installer could not be unpacked."
+    printf '\n  Lisa needs room on this disk, so macOS asks for your password.\n  Nothing shows while you type it.\n\n'
     exec caffeinate -dis sudo ./install.sh "$@" </dev/tty
 }
 

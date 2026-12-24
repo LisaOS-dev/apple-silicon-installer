@@ -1,0 +1,217 @@
+# SPDX-License-Identifier: MIT
+"""What the person sees in Terminal (docs /system/install, M1 Macs).
+
+A step is one row: a mark that moves and a clock while it runs, a bar when its
+size is known, a tick when it ends. No step is silent. A log, a dumb terminal
+or NO_COLOR gets the same words, one line each and nothing that moves."""
+import contextlib, logging, os, pty, re, shutil, subprocess, sys, threading, time
+
+SPIN = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
+GREEN, RED, CYAN, DIM, BOLD = "38;5;78", "38;5;203", "38;5;117", "38;5;245", "1"
+ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+PART = re.compile(r"(?:\[.*\]\s*)?(\d+(?:\.\d+)?)%(?!\.\.)")   # Asahi's, or the end of diskutil's own bar
+GB = 10 ** 9
+
+
+def clock(seconds):
+    return f"{int(seconds) // 60}:{int(seconds) % 60:02d}"
+
+
+def bar(share, width):
+    """━━━━━━━╸──── in halves of a character."""
+    halves = int(max(0, min(1, share)) * width * 2)
+    full, half = divmod(halves, 2)
+    return "━" * full + "╸" * half, "─" * (width - full - half)
+
+
+class Upstream:
+    """What Asahi's steps and macOS's tools print, kept as the open row's
+    bar and small words. It comes in pieces cut anywhere."""
+    def __init__(self, screen):
+        self.screen, self.kept = screen, ""
+
+    def write(self, text):
+        *whole, self.kept = re.split(r"[\r\n]|\x1b\[3G", self.kept + text)
+        for piece in whole:
+            self._take(ANSI.sub("", piece).strip(), True)
+        self._take(ANSI.sub("", self.kept).strip(), False)
+        return len(text)
+
+    def _take(self, words, whole):
+        if part := PART.match(words):
+            self.screen.part(float(part[1]) / 100)
+        elif whole and words and not words.startswith("["):
+            self.screen.detail(words.rstrip("."))
+
+    def flush(self):
+        pass
+
+    def isatty(self):
+        return False
+
+
+class Screen:
+    def __init__(self, out=None, every=0.1, now=time.monotonic):
+        self.out, self.every, self.now = out or sys.stdout, every, now
+        self.moving = self.out.isatty() and os.environ.get("TERM") not in (None, "", "dumb") and "NO_COLOR" not in os.environ
+        self.text, self.lock = None, threading.RLock()
+
+    # -- the row ----------------------------------------------------------
+
+    def start(self, text):
+        """A step begins, and the one before it is done."""
+        self.done()
+        logging.info(f"MSG: {text}")
+        with self.lock:
+            self.text, self.small, self.share, self.words, self.began = text, "", None, "", self.now()
+            self.turn = 0
+        if not self.moving:
+            self._put(f"{text}\n")
+            return
+        self._put("\x1b[?25l")
+        self._draw()
+        self.ended = threading.Event()
+        self.thread = threading.Thread(target=self._run, args=(self.ended,), daemon=True)
+        self.thread.start()
+
+    def detail(self, words):
+        with self.lock:
+            self.small, self.share, self.words = words, None, ""
+
+    def part(self, share, words=""):
+        with self.lock:
+            self.share, self.words = share, words
+
+    def done(self, mark="✓", color=GREEN):
+        if self.text is None:
+            return
+        if self.moving:
+            self.ended.set()
+            self.thread.join()
+            took = self.now() - self.began
+            clock_ = f"  {clock(took)}" if took >= 1 else ""
+            self._put(f"\r\x1b[2K  {self._ink(color, mark)} {self._fit(self.text, len(clock_))}{self._ink(DIM, clock_)}\n\x1b[?25h")
+        self.text = None
+
+    def _run(self, ended):
+        while not ended.wait(self.every):
+            self.turn += 1
+            self._draw()
+
+    def _draw(self):
+        with self.lock:
+            columns = min(self._columns(), 100)
+            time_ = clock(self.now() - self.began)
+            line = f"  {self._ink(CYAN, SPIN[self.turn % len(SPIN)])} "
+            room = columns - 5 - len(time_) - 2
+            text = self._fit(self.text, columns - room)
+            line += self._ink(BOLD, text)
+            room -= len(text)
+            if self.share is not None and room >= 16:
+                beside = self.words or self.small
+                tail = f" {self.share * 100:3.0f}%" + (f"  {beside}" if beside and room >= 20 + len(beside) else "")
+                width = min(24, room - len(tail) - 2)
+                full, rest = bar(self.share, width)
+                line += f"  {self._ink(CYAN, full)}{self._ink(DIM, rest)}{tail}"
+            elif self.small and room >= 12:
+                line += "  " + self._ink(DIM, self.small[:room - 2])
+            self._put(f"\r\x1b[2K{line}  {self._ink(DIM, time_)}")
+
+    # -- the words --------------------------------------------------------
+
+    def say(self, text):
+        self.done()
+        logging.info(f"MSG: {text}")
+        self._put(f"  {text}\n")
+
+    def error(self, text):
+        self.done("✕", RED)
+        logging.info(f"MSG: {text}")
+        self._put(f"\n  {self._ink(RED, text)}\n")
+
+    def show(self, lines):
+        self.done()
+        logging.info("MSG: " + "; ".join(lines))
+        self._put("".join(f"  {line}\n" for line in lines))
+
+    @contextlib.contextmanager
+    def wait(self, text):
+        """A slow part: the open row's small words, or a row of its own."""
+        if self.text is None:
+            self.start(text)
+            try:
+                yield
+            except BaseException:
+                self.done("✕", RED)
+                raise
+            self.done()
+            return
+        before = self.small
+        self.detail(text)
+        if not self.moving:
+            self._put(f"{text}\n")
+        yield
+        self.detail(before)
+
+    @contextlib.contextmanager
+    def over(self):
+        """Asahi's steps print into the row and not over it."""
+        with contextlib.redirect_stdout(Upstream(self)):
+            yield
+
+    def follow(self, args):
+        """Run one of macOS's tools with its own progress in the row. It
+        draws a bar only for a terminal, so it gets one."""
+        logging.debug(f"follow: {args!r}")
+        ours, theirs = pty.openpty()
+        said, up = b"", Upstream(self)
+        try:
+            tool = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=theirs, stderr=theirs)
+        finally:
+            os.close(theirs)
+        try:
+            while True:
+                try:
+                    some = os.read(ours, 4096)
+                except OSError:   # Linux ends a terminal so; macOS with nothing
+                    break
+                if not some:
+                    break
+                said += some
+                up.write(some.decode(errors="replace"))
+            code = tool.wait()
+        except BaseException:
+            tool.kill()   # as subprocess.run does
+            tool.wait()
+            raise
+        finally:
+            os.close(ours)
+        logging.debug(f"process output: {said}")
+        if code:
+            raise subprocess.CalledProcessError(code, args, said)
+
+    # -- the terminal -----------------------------------------------------
+
+    def _columns(self):
+        return shutil.get_terminal_size((80, 24)).columns
+
+    def _fit(self, text, taken):
+        room = max(8, min(self._columns(), 100) - taken - 6)
+        return text if len(text) <= room else text[:room - 1] + "…"
+
+    def _ink(self, color, text):
+        return f"\x1b[{color}m{text}\x1b[0m" if self.moving and text else text
+
+    def _put(self, text):
+        with self.lock:
+            self.out.write(text)
+            self.out.flush()
+
+
+def left(done, total, seconds):
+    """What a download says beside its bar."""
+    words = f"{done / GB:.1f} of {total / GB:.1f} GB"
+    if seconds >= 3 and 0 < done < total:
+        rest = seconds * (total - done) / done
+        words += f", {int(rest) + 1} s left" if rest < 60 else f", {round(rest / 60)} min left"
+    return words

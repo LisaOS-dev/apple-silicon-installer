@@ -21,5 +21,28 @@ clean() {
         SSL_CERT_FILE="$framework/etc/openssl/cert.pem" "$@"
 }
 python=Frameworks/Python.framework/Versions/3.13/bin/python3.13
-[ -e venv ] || { clean "$python" -m venv venv && clean venv/bin/pip3 install --quiet --no-index ./*.whl; }
+
+prepare() { clean "$python" -m venv venv && clean venv/bin/pip3 install --quiet --no-index ./*.whl; }
+if [ ! -e venv ]; then
+    words="Getting the installer ready"
+    if [ -t 1 ] && [ "${TERM:-dumb}" != dumb ]; then
+        prepare </dev/null & job=$!
+        trap 'kill "$job" 2>/dev/null; printf "\033[?25h"; exit 130' HUP INT TERM
+        printf '\n\033[?25l'
+        while kill -0 "$job" 2>/dev/null; do
+            for mark in ⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏; do
+                printf '\r\033[2K  \033[38;5;117m%s\033[0m \033[1m%s\033[0m' "$mark" "$words"
+                sleep 0.1
+                kill -0 "$job" 2>/dev/null || break
+            done
+        done
+        printf '\r\033[2K\033[?25h'
+        wait "$job"
+        trap - HUP INT TERM
+        printf '  \033[38;5;78m✓\033[0m %s\n' "$words"
+    else
+        echo "$words"
+        prepare
+    fi
+fi
 clean venv/bin/python3 lisa_main.py "$@"

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 """The public line's own script, run with stand-ins for the Mac's tools."""
-import os, pathlib, stat, subprocess, tempfile, unittest
+import os, pathlib, pty, stat, subprocess, tempfile, unittest
 ROOT = pathlib.Path(__file__).parent.parent
 SCRIPT = (ROOT / "scripts/install-mac.sh").read_text()
 
@@ -25,6 +25,38 @@ class Line(unittest.TestCase):
             code, said, log = self.line(*words)
             self.assertEqual(code, 0, said); self.assertIn("https://releases.lisaos.dev/mac/installer-1.tar.gz", log)
             self.assertIn(("start -dis sudo ./install.sh " + " ".join(words)).strip(), log)
+
+    def in_a_terminal(self, columns=80, **env):
+        """The same line, in a terminal of its own, as a person runs it."""
+        text = SCRIPT.replace("@INSTALLER@", "installer-1.tar.gz").replace("@SHA256@", "a" * 64)
+        text = text.replace("PATH=/usr/bin", f"PATH={self.d}:/usr/bin").replace("</dev/tty", "</dev/null").replace("{ : </dev/null; }", ":")
+        self.tool("tput", f"echo {columns}"); (self.d / "line.sh").write_text(text); (self.d / "log").write_text("")
+        ours, theirs = pty.openpty()
+        p = subprocess.Popen(["sh", str(self.d / "line.sh")], stdin=theirs, stdout=theirs, stderr=theirs, start_new_session=True,
+                             env=dict(os.environ, LOG=str(self.d / "log"), D=str(self.d), SUM=self.sum, TERM="xterm-256color", **env))
+        os.close(theirs); said = b""
+        while True:
+            try: some = os.read(ours, 4096)
+            except OSError: break
+            if not some: break
+            said += some
+        os.close(ours); return p.wait(), said.decode()
+
+    def test_the_welcome_lights_up_before_anything_is_fetched(self):
+        code, said = self.in_a_terminal(); self.assertEqual(code, 0, said)
+        self.assertGreater(said.count("\x1b[7A"), 20); self.assertLess(said.index("█"), said.index("Downloading"))
+        for words in ("Welcome", "beside macOS", "✓\x1b[0m Downloading the Lisa installer", "✓\x1b[0m Unpacking it"): self.assertIn(words, said)
+        self.assertGreater(said.rindex("\x1b[?25h"), said.rindex("\x1b[?25l")); self.assertIn("sudo ./install.sh", (self.d / "log").read_text())
+
+    def test_a_narrow_window_and_no_color_get_the_plain_name(self):
+        for columns, env in ((40, {}), (80, {"NO_COLOR": "1"})):
+            code, said = self.in_a_terminal(columns, **env); self.assertEqual(code, 0); self.assertNotIn("█", said); self.assertIn("Lisa", said)
+        self.assertNotIn("\x1b", said)
+
+    def test_a_slow_download_moves_and_a_failed_one_is_marked(self):
+        self.tool("curl", "sleep 0.5; exit 22"); code, said = self.in_a_terminal(); self.assertEqual(code, 1)
+        self.assertGreater(sum(m in said for m in "⠋⠙⠹⠸⠼⠴"), 2); self.assertIn("✕\x1b[0m Downloading the Lisa installer", said)
+        self.assertIn("could not be downloaded", said); self.assertIn("No partitions were changed.", said); self.assertEqual((self.d / "log").read_text(), "")
 
     def refused(self, says, *words, **kw):
         code, said, log = self.line(*words, **kw)

@@ -14,7 +14,7 @@ TEMPLATE = {"partitions": [{"name": "EFI", "type": "EFI", "size": 500 * MIB}, {"
 class Person:
     def __init__(self, *answers): self.answers, self.said, self.asked = list(answers), [], []
     def say(self, text): self.said.append(text)
-    error = say
+    error = start = say
     def show(self, lines): self.said += lines
     def yes(self, q): self.asked.append(q); return self.answers.pop(0)
 

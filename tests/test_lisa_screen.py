@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 """A step that takes minutes shows that it is running (the owner at the first
 M1 iMac, 24 Dec 2026: "better ux, here feels like stuck")."""
-import io, os, pathlib, re, sys, threading, time, types, unittest
+import io, os, pathlib, re, subprocess, sys, threading, time, types, unittest
 from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "src"))
 import lisa_mac
@@ -18,7 +18,7 @@ def screen(tty=True, **env):
 
 def lines(out):
     """What stays on the screen: each line as its last return left it."""
-    return [row.split("\r")[-1].rstrip() for row in ANSI.sub("", out.getvalue()).split("\n")]
+    return [row.split("\r")[-1].rstrip() for row in ANSI.sub("", out.getvalue().replace("\x1b[?25h", "").replace("\x1b[?25l", "")).split("\n")]
 
 class Rows(unittest.TestCase):
     def test_the_time_is_said_as_a_person_reads_it(self):
@@ -66,6 +66,21 @@ class Rows(unittest.TestCase):
             print("\x1b[1;35mSetting up Preboot volume...\x1b[0m"); time.sleep(0.03)
             sys.stdout.write("\x1b[3G 42.00% (9.1 MB/s)"); time.sleep(0.03)
         said = ANSI.sub("", out.getvalue()); self.assertIn("Setting up Preboot volume", said); self.assertIn("42%", said); self.assertNotIn("\n", said); s.done()
+
+    def test_macos_own_bar_is_the_rows_bar(self):
+        """What the first M1 iMac's diskutil drew, in the pieces a pipe cuts it in."""
+        s, out = screen(); s.start("Making room beside macOS")
+        said = "Checking the fsroot tree\r\n[ - 0%..10%..20%................ ] 20.2% \r[ \\ 0%..10%..20%..30%........... ] 34.9% "
+        with s.over():
+            for at in range(0, len(said), 7): sys.stdout.write(said[at:at + 7])
+        self.assertAlmostEqual(s.share, .349); time.sleep(0.03); s.done(); seen = ANSI.sub("", out.getvalue())
+        self.assertIn("35%", seen); self.assertIn("Checking the fsroot tree", seen); self.assertNotIn("..", seen); self.assertNotIn("0%", seen.replace("20%", "").replace("30%", ""))
+
+    def test_a_tool_is_followed_and_its_failure_kept(self):
+        s, out = screen(); s.start("Making room beside macOS")
+        s.follow(["sh", "-c", "test -t 1 && echo Growing; sleep 0.05"]); self.assertIn("Growing", ANSI.sub("", out.getvalue()))
+        with self.assertRaises(subprocess.CalledProcessError) as e: s.follow(["sh", "-c", "echo no room; exit 3"])
+        self.assertEqual(e.exception.returncode, 3); self.assertIn(b"no room", e.exception.output); s.done()
 
     def test_a_slow_part_is_a_row_or_the_open_rows_words(self):
         s, out = screen()

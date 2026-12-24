@@ -11,7 +11,7 @@ import json, logging, os, shutil, signal, subprocess, sys, termios, time, uuid, 
 os.environ["DISTRO"] = "Lisa"
 os.environ["DISTRO_DOCS"] = "https://docs.lisaos.dev/system/install"
 
-import lisa_apple, lisa_release, lisa_stage, lisa_wait
+import lisa_apple, lisa_release, lisa_screen, lisa_stage
 from lisa_flow import Flow
 from lisa_preflight import ENDING, GB, Refused, attended, known, local, package, shrink
 from lisa_record import DIRECTORY, Record, Unexplained
@@ -70,7 +70,7 @@ class Program:
 
     def look(self):
         import diskutil, lisa_mac, main, osenum, system
-        self.person.say("Looking at this Mac")
+        self.person.start("Looking at this Mac")
         self.sysinfo = system.SystemInfo()
         self.dutil = diskutil.DiskUtil()
         self.dutil.get_info()
@@ -83,7 +83,8 @@ class Program:
             raise Refused("The installer cannot tell which macOS is running.", "Restart into macOS and run this line again.")
         self.container, self.cur_os = here[0][0].uuid, here[0][1]
         self.mac = lisa_mac.RealMac(self.dutil, name)
-        self.mac.wait = self.person.wait
+        self.mac.wait, self.mac.over, self.mac.rest = self.person.wait, self.person.over, self.person.done
+        self.dutil.follow = self.person.follow
         self.names = {self.container: "macOS"}
 
     def facts(self):
@@ -115,7 +116,7 @@ class Program:
         self.base = self.origin + (f"/test/{self.sysinfo.device_class}" if test else "")
         with open(os.path.join(HERE, "trusted-root.json"), "rb") as f:
             root = f.read()
-        self.person.say("Checking the release's signatures")
+        self.person.start("Checking the release's signatures")
         body, words = lisa_release.provenance(self.base, root, int(time.time()))
         found = package(words, self.sysinfo.device_class, self.sysinfo.chip_id, test)
         self.person.say(f"Lisa {body['releaseId']}" + (", a test release for this model" if test else ""))
@@ -130,7 +131,7 @@ class Program:
         """Everything the install reads, on this disk and checked."""
         self.own_folder()
         path = os.path.join(self.downloads, word["name"])
-        self.person.say(f"Downloading Lisa ({word['length'] / GB:.1f} GB)")
+        self.person.start("Downloading Lisa")
         lisa_release.keep(f"{base}/targets/{word['name']}", path, word["length"], word["sha256"], self.person.tell)
         pins = self.pins()
         want = {n: pins["files"][n] for n in pins["boards"][self.sysinfo.device_class]}
@@ -142,7 +143,7 @@ class Program:
                 os.unlink(apple)  # spoiled on this disk since; it is fetched again
         if not os.path.exists(apple):
             import urlcache
-            self.person.say("Downloading this Mac's startup files from Apple")
+            self.person.start("Downloading this Mac's startup files from Apple")
             lisa_apple.keep(zipfile.ZipFile(urlcache.URLCache(pins["url"])), want, apple, self.person.tell)
         try:
             with zipfile.ZipFile(path) as z:
@@ -164,7 +165,7 @@ class Program:
 
     def install(self, test=False):
         self.look()
-        flow = Flow(self.mac, self.record, self.person.say)
+        flow = Flow(self.mac, self.record, self.person.start)
         if self.record.exists():
             value = flow.ready()
             self.here()
@@ -189,6 +190,7 @@ class Program:
         local(self.facts())
         word = self.release(test)
         downloads = word["length"] + self.wanted_from_apple()
+        self.person.start("Measuring the free space")
         space = self.mac.space(self.container)
         least = word["installed"]
         size = shrink(space, least, downloads)
@@ -217,7 +219,7 @@ class Program:
             raise Refused("No install of Lisa is recorded on this Mac.", "There is nothing to undo.")
         self.look()
         attended(self.facts())
-        flow = Flow(self.mac, self.record, self.person.say)
+        flow = Flow(self.mac, self.record, self.person.start)
         going = flow.going()
         self.person.say("These are removed, with everything in Lisa on this Mac:")
         self.person.show(self.numbered(going))
@@ -286,37 +288,19 @@ class Program:
         return 1
 
 
-class Terminal:
+class Terminal(lisa_screen.Screen):
     """The person at this Mac's own screen."""
-    def __init__(self):
-        import util
-        self.u, self.last = util, 0
-
-    def say(self, text):
-        self.u.p_message(text)
-
-    def error(self, text):
-        self.u.p_error(text)
-
-    def show(self, lines):
-        for line in lines:
-            self.u.p_plain(line)
-
     def tell(self, done, total):
-        if time.time() - self.last > 0.5 or done == total:
-            self.last = time.time()
-            print(f"\r  {done / total * 100:5.1f}%", end="\n" if done == total else "", flush=True)
-
-    @staticmethod
-    def wait(text):
-        return lisa_wait.Wait(text)
+        self.part(done / total, lisa_screen.left(done, total, self.now() - self.began))
 
     def ask(self, question):
-        """The answer typed after the question: a key pressed in a quiet
-        minute before it is not one."""
+        """The answer typed after the question: a key pressed while a step
+        ran is not one."""
+        import util
+        self.done()
         if sys.stdin.isatty():
             termios.tcflush(sys.stdin, termios.TCIFLUSH)
-        return self.u.input_prompt(question)
+        return util.input_prompt(question)
 
     def yes(self, question):
         return self.ask(question + " (yes/no) ").strip().lower() in ("y", "yes")

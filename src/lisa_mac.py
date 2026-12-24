@@ -75,6 +75,8 @@ class RealMac:
         self.dutil, self.name, self.contents, self.kept, self.say = dutil, disk, contents, kept, say
         self._seen = None
         self.wait = lambda text: contextlib.nullcontext()  # shows a slow step to the person
+        self.rest = lambda: None                           # ends the open row
+        self.over = contextlib.nullcontext                 # keeps Asahi's own words inside it
 
     # -- what it says -----------------------------------------------------
 
@@ -201,9 +203,7 @@ class RealMac:
 
     @act
     def shrink(self, uuid, size):
-        name = self.part(uuid).name
-        with self.wait("macOS is changing its size. This takes a few minutes."):
-            self.dutil.resizeContainer(name, size)
+        self.dutil.resizeContainer(self.part(uuid).name, size)
 
     grow = shrink
 
@@ -253,10 +253,12 @@ class RealMac:
     def write(self, created, record, seen):
         for row in created:
             self.judged(row, seen[row["uuid"]])
-        self.contents.write(self, created, record, seen)
+        with self.over():
+            self.contents.write(self, created, record, seen)
 
     @act
     def choose_start(self, created, seen):
+        self.rest()   # macOS asks for the password here
         self.contents.choose_start(self, created, seen)
 
     def macos_is_startup(self):
