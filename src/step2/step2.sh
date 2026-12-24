@@ -13,20 +13,24 @@ cd "${self%%step2.sh}"
 system_dir="$(cd ../../../; pwd)"
 os_name="${system_dir##*/}"
 
-# clear
-printf '\033[2J\033[H'
+# A plain terminal gets no colours and is not cleared.
+if [ -t 1 ] && [ "${TERM:-dumb}" != dumb ] && [ -z "${NO_COLOR+x}" ]; then
+    printf '\033[2J\033[H'
+    BOLD="$(printf '\033[1m')"
+    RST="$(printf '\033[m')"
+else
+    BOLD=""
+    RST=""
+fi
 
 echo "$DISTRO: the last step"
 echo
-
-BOLD="$(printf '\033[1m')"
-RST="$(printf '\033[m')"
 
 bputil -d -v "$VGID" >/tmp/bp.txt
 
 if ! grep -q ': Paired' /tmp/bp.txt; then
     echo "This Mac started another system's Recovery, so the last step cannot"
-    echo "be done from here. Lisa is set as the startup system once more."
+    echo "be done from here. First $DISTRO will be set as the startup system again."
     echo
     echo "Your macOS password may be asked for. Press Return to continue."
     read

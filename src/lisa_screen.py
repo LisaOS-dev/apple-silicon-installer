@@ -4,7 +4,9 @@
 A step is one row: a mark that moves and a clock while it runs, a bar when its
 size is known, a tick when it ends. No step is silent. A log, a dumb terminal
 or NO_COLOR gets the same words, one line each and nothing that moves."""
-import contextlib, errno, getpass, logging, os, pty, re, shutil, subprocess, sys, threading, time
+import contextlib, errno, getpass, logging, os, pty, re, shutil, subprocess, sys, textwrap, threading, time, warnings
+
+from lisa_preflight import Refused
 
 SPIN = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 GREEN, RED, CYAN, DIM, BOLD = "38;5;78", "38;5;203", "38;5;117", "38;5;245", "1"
@@ -31,6 +33,16 @@ def plain(words):
     if words.startswith(("Checking", "Verifying")):
         return "checking macOS's disk"
     return "moving macOS's files together" if words.startswith("Shrinking") else ""
+
+
+def hidden(question):
+    """A password, typed unseen or not at all."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", getpass.GetPassWarning)
+        try:
+            return getpass.getpass(question)
+        except getpass.GetPassWarning:
+            raise Refused("This window cannot hide a password, so it was not asked for.", "Run the line in macOS's own Terminal.") from None
 
 
 class Upstream:
@@ -66,7 +78,7 @@ class Quiet:
     def done(self): pass
     def wait(self, text): return contextlib.nullcontext()
     def over(self): return contextlib.nullcontext()
-    def password(self, question): return getpass.getpass(question + ": ")
+    def password(self, question): return hidden(question + ": ")
 
 
 class Screen:
@@ -151,6 +163,9 @@ class Screen:
     def show(self, lines):
         self.done()
         logging.info("MSG: " + "; ".join(lines))
+        if any(len(line) + 2 >= self._columns() for line in lines):
+            # A row's own columns, one under the other.
+            lines = [("" if at == 0 else " ") + field for line in lines for at, field in enumerate(re.split(r"\s{2,}", line.strip()))]
         self._put("".join(f"  {line}\n" for line in lines))
 
     @contextlib.contextmanager
@@ -220,22 +235,34 @@ class Screen:
         self.done()
         after = {row["uuid"]: row for row in later if row["uuid"]}
         lisa = sum(row["size"] for row in later if not row["uuid"])
-        width, whole = 48, sum(row["size"] for row in now)
+        width, whole = min(48, self._columns() - 10), sum(row["size"] for row in now)
         mine = min(width - 1, max(1, round(lisa / whole * width))) if lisa else 0
         if self.moving:
             self._put(f"\n  Now    {self._ink(MACOS, '█' * width)}\n  After  {self._ink(MACOS, '█' * (width - mine))}{self._ink(LISA, '█' * mine)}\n"
                       f"         {self._ink(MACOS, '■')} macOS   {self._ink(LISA, '■')} Lisa\n")
-        lines = [f"{'':<24}{'now':>12}{'after':>12}"]
+        lines, narrow = [f"{'':<24}{'now':>12}{'after':>12}"], []
         for row in now + [row for row in later if not row["uuid"]]:
             name = names.get(row["uuid"]) or row.get("name") or APPLES.get(row["type"], row["type"])
             sizes = (row["size"], after[row["uuid"]]["size"]) if row["uuid"] else (None, row["size"])
             lines.append(f"{name:<24}" + "".join(f"{'-' if size is None else f'{size / GB:.1f} GB':>12}" for size in sizes))
+            words = ("now", "after") if row["uuid"] else (None, "new")
+            narrow += self._wrap(name, 2) + [f"  {word:<6}{size / GB:9.1f} GB" for word, size in zip(words, sizes) if word]
         logging.info("MSG: " + "; ".join(lines))
+        if max(map(len, lines)) + 2 >= self._columns() or len({len(line) for line in lines}) > 1:
+            lines = narrow   # a name too long for its column would push the sizes off theirs
         self._put("\n" + "".join(f"  {line}\n" for line in lines))
 
-    def password(self, question):
+    def prompt(self, question):
+        """The question, broken between words; its last line waits for the answer."""
         self.done()
-        return getpass.getpass(f"\n{self._ink('1;37', '»')} {self._ink('1;36', question)}: ")
+        *rows, last = self._wrap(question.rstrip(), 8) or [""]   # and room for a short answer
+        self._put("\n")
+        for at, row in enumerate(rows):
+            self._put(f"{'  ' if at else self._ink('1;37', '»') + ' '}{self._ink('1;36', row)}\n")
+        return f"{'  ' if rows else self._ink('1;37', '»') + ' '}{self._ink('1;36', last)}{question[len(question.rstrip()):]}"
+
+    def password(self, question):
+        return hidden(self.prompt(question + ": "))
 
     def page(self, text):
         """Words that stand alone in the window; *these* are bold."""
@@ -247,6 +274,9 @@ class Screen:
 
     def _columns(self):
         return shutil.get_terminal_size((80, 24)).columns
+
+    def _wrap(self, text, taken):
+        return textwrap.wrap(text, max(8, min(self._columns(), 100) - taken - 1))
 
     def _fit(self, text, taken):
         room = max(8, min(self._columns(), 100) - taken - 6)

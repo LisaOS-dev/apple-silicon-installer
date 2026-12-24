@@ -289,11 +289,15 @@ class Terminal(lisa_screen.Screen):
     def ask(self, question):
         """The answer typed after the question: a key pressed while a step
         ran is not one."""
-        import util
         self.done()
         if sys.stdin.isatty():
             termios.tcflush(sys.stdin, termios.TCIFLUSH)
-        return util.input_prompt(question)
+        while True:
+            said = input(self.prompt(question))
+            if not any(ord(c) < 0x20 for c in said):
+                logging.info(f"INPUT: {said!r}")
+                return said
+            self.say("That held a key that is no letter or number.")
 
     def yes(self, question):
         return self.ask(question + " (yes/no) ").strip().lower() in ("y", "yes")
