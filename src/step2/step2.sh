@@ -40,8 +40,9 @@ if ! grep -q ': Paired' /tmp/bp.txt; then
 
     echo
     echo "This Mac shuts down now. Wait until the screen has been dark for"
-    echo "10 seconds. Then press and hold the power button, and let go when"
-    echo "you read 'Loading startup options'. Choose '$os_name' again."
+    echo "25 seconds. Then press and hold the power button from the first"
+    echo "touch. Do not tap it first. Let go when you read"
+    echo "'Loading startup options'. Choose '$os_name' again."
     echo
     echo "Press Return to shut down."
     read
@@ -51,12 +52,13 @@ fi
 
 if ! grep -q 'one true recoveryOS' /tmp/bp.txt; then
     echo "The power button has to be held in one long press for this step."
-    echo "Pressing it twice, or letting go too soon, opens the same list of"
+    echo "A tap before it, or letting go too soon, opens the same list of"
     echo "systems but does not allow this step."
     echo
     echo "This Mac shuts down now. Wait until the screen has been dark for"
-    echo "10 seconds. Then press and hold the power button, and let go when"
-    echo "you read 'Loading startup options'. Choose '$os_name' again."
+    echo "25 seconds. Then press and hold the power button from the first"
+    echo "touch. Do not tap it first. Let go when you read"
+    echo "'Loading startup options'. Choose '$os_name' again."
     echo
     echo "Press Return to shut down."
     read

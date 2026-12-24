@@ -9,7 +9,9 @@ STEPS = """
 
     *1*  Press Return here. This Mac shuts down.
     *2*  Wait until the screen has been dark for *25 seconds*.
-    *3*  *Press and hold* the power button. Do not let go.
+    *3*  *Press and hold the power button from the first touch.*
+         Do not tap it first: that opens another Recovery, where this
+         step is not allowed.
     *4*  Let go when you read *"Loading startup options"*.
     *5*  Choose *{name}*, then *Continue*.
          If you are asked for a volume to recover, choose your macOS.
