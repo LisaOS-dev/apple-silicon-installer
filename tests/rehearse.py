@@ -106,16 +106,16 @@ def start(name, folder, what, cut="-", during="-"):
 
 
 def by_hand(name, folder, before):
-    """In the instant between macOS making a partition and the record of it
-    nothing proves the maker, and the program leaves it. This script knows its
-    own disk image: it takes out the one partition that neither it nor the
-    record knows."""
+    """In the instant between macOS making a partition, or leaving an emptied
+    one, and the record of it nothing proves the maker, and the program leaves
+    it. This script knows its own disk image: it takes out the one partition
+    that neither it nor the record knows."""
     path = os.path.join(folder, "record", "install.json")
     if not os.path.exists(path):
         return None
     with open(path) as f:
         value = json.load(f)
-    if not (value["steps"] and value["steps"][-1][0].startswith("create:") and value["steps"][-1][1] == "started"):
+    if not (value["steps"] and value["steps"][-1][0].startswith(("create:", "undo:")) and value["steps"][-1][1] == "started"):
         return None
     known = {r["uuid"] for r in before + value["created"]}
     mac = RealMac(diskutil.DiskUtil(), name)

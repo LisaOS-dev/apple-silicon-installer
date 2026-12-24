@@ -95,16 +95,22 @@ def begun(record, uuid):
 def still_here(record, made, now):
     """The partition `made` as the disk has it now, or None.
 
-    An emptied container is another type under another identity, in its own
-    place, for a moment or until it is taken out by itself; left behind, it can
-    have grown over what was free after it (measured on macOS 27.2.1). Only
-    then is it known by that, and only inside the space macOS gave.
+    An emptied container can stay behind as another type under another identity
+    (`leftover`); it is known only by what the record says of it.
     """
+    left = record.get("left", {}).get(made["uuid"], {}).get("row")
+    return next((row for row in now if row["uuid"] == made["uuid"] or row == left), None)
+
+
+def leftover(record, made, now):
+    """What can be the emptied container of `made`, or None: in its own place,
+    and it can have grown over what was free after it, to the end of the space
+    macOS gave (measured on macOS 27.2.1). Whose it is, only a look right after
+    the removal can say."""
     macos = next((r for r in record["before"] if r["uuid"] == record["container"]), None)
+    known = {r["uuid"] for r in record["before"] + record["created"]}
     for row in now:
-        if row["uuid"] == made["uuid"]:
-            return row
-        if made["type"] == "Apple_APFS" and begun(record, made["uuid"]) and row["type"] == EMPTIED \
+        if made["type"] == "Apple_APFS" and row["type"] == EMPTIED and row["uuid"] not in known \
                 and row["offset"] == made["offset"] and row["size"] >= made["size"] \
                 and macos and row["offset"] + row["size"] <= macos["offset"] + macos["size"]:
             return row
@@ -259,6 +265,12 @@ class Record:
         if removed:
             value["gone"] = value.get("gone", []) + [r for r in value["created"] if r["uuid"] == removed]
             value["created"] = [r for r in value["created"] if r["uuid"] != removed]
+        self._save(value)
+
+    def left(self, made, row, mark):
+        """What macOS left of `made`, seen right after its removal."""
+        value = self.load()
+        value["left"] = dict(value.get("left", {}), **{made["uuid"]: dict(row={k: row[k] for k in FIELDS}, mark=mark)})
         self._save(value)
 
     def undoing(self):

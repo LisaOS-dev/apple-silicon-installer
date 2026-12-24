@@ -4,7 +4,7 @@ record on macOS says it made (docs /system/install, M1 Macs)."""
 import copy, json, os, pathlib, sys, tempfile, types, unittest
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "src"))
 import lisa_record
-from lisa_record import Record, Unexplained, grow_limit, only_these_changed, table, undo_plan
+from lisa_record import Record, Unexplained, grow_limit, leftover, only_these_changed, table, undo_plan
 
 G = 1_000_000_000
 def row(uuid, type, offset, size): return dict(uuid=uuid, type=type, offset=offset, size=size)
@@ -74,17 +74,23 @@ class Undo(unittest.TestCase):
         out = dict(STUB, type="Apple_KFS", uuid="NEW")
         half = [ISC, MAC, out, REC]
         steps = [[f"undo:{r['uuid']}", "started"] for r in MADE]
-        self.assertEqual(undo_plan(record(steps=steps), half, DISK), [out])
-        self.refused(record(steps=[s for s in steps if s[0] != "undo:STUB"]), half, DISK)
+        def seen(row): return dict(left={"STUB": dict(row=row, mark="empty")}, steps=steps)
+        self.assertEqual(undo_plan(record(**seen(out)), half, DISK), [out])
+        self.refused(record(steps=steps), half, DISK)  # not seen to come from ours
         # Left behind, it can have grown over what was free after it (rehearsal 10).
-        alone = record(created=[STUB], steps=steps)
         space = next(r for r in record()["before"] if r["uuid"] == MAC["uuid"])
         end = space["offset"] + space["size"]
         grown = dict(out, size=end - out["offset"])
+        alone = record(created=[STUB], **seen(grown))
         self.assertEqual(undo_plan(alone, [ISC, MAC, grown, REC], DISK), [grown])
-        self.refused(record(steps=steps[:1] + steps[-1:]), [ISC, MAC, grown, REC], DISK)
-        for other in (dict(out, type="Apple_HFS"), dict(out, offset=out["offset"] + 4096), dict(out, size=out["size"] - 4096), dict(grown, size=grown["size"] + 4096)):
+        for other in (dict(grown, uuid="OTHER"), dict(grown, type="Apple_HFS"), dict(grown, offset=out["offset"] + 4096), out, dict(grown, size=grown["size"] + 4096)):
             self.refused(alone, [ISC, MAC, other, REC], DISK)
+        # Right after the removal, what can be it at all.
+        plain = record(created=[STUB], steps=steps)
+        for row in (out, grown): self.assertEqual(leftover(plain, STUB, [ISC, MAC, row, REC]), row)
+        for other in (dict(out, type="Apple_HFS"), dict(out, offset=out["offset"] + 4096), dict(out, size=out["size"] - 4096), dict(grown, size=grown["size"] + 4096), dict(out, uuid="REC")):
+            self.assertIsNone(leftover(plain, STUB, [ISC, MAC, other]))
+        self.assertIsNone(leftover(plain, ROOT, [ISC, MAC, dict(ROOT, type="Apple_KFS", uuid="NEW")]))
         self.refused(record(steps=steps), [ISC, MAC, dict(ROOT, type="Apple_KFS", uuid="NEW"), REC], DISK)
         self.refused(record(steps=steps), [ISC, MAC, dict(ROOT, type="Apple_APFS"), REC], DISK)
 

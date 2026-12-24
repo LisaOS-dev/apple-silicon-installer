@@ -12,7 +12,7 @@ identity, the container's and its volumes', and what it begins with. When a
 stop left one that nothing proves, the program changes nothing and names it.
 """
 from lisa_preflight import GB, Refused
-from lisa_record import Unexplained, grow_limit, only_these_changed, label, same_inside, same_mark, still_here, undo_plan
+from lisa_record import Unexplained, begun, grow_limit, label, leftover, only_these_changed, same_inside, same_mark, still_here, undo_plan
 
 
 VOLUMES = (("Lisa", "S"), ("Preboot", "B"), ("Recovery", "R"))
@@ -77,7 +77,7 @@ class Flow:
                 same_inside(value, made, is_now)
             elif made["type"] != "Apple_APFS":
                 same_mark(value, made, is_now)
-            elif is_now != "empty":  # macOS blanks what it empties (rehearsal 10); this is somebody's
+            elif is_now != value["left"][made["uuid"]]["mark"]:
                 raise Unexplained(f"{here['uuid']} is where {made['uuid']} was made and begins with {is_now}")
         return seen
 
@@ -194,6 +194,9 @@ class Flow:
         """What this install has on the disk now, for the person to confirm."""
         self._adopt()
         value, now = self.record.load(), self.mac.table()
+        for made in value["created"]:
+            if begun(value, made["uuid"]) and not still_here(value, made, now) and (row := leftover(value, made, now)):
+                self._whose(row, "removed")
         return [here for r in value["created"] if (here := still_here(value, r, now))]
 
     def _clear(self, confirmed):
@@ -211,11 +214,15 @@ class Flow:
             while here:
                 self.mac.remove(here, seen[here["uuid"]])
                 before, value, now = now, self.record.load(), self.mac.table()
-                # macOS can end well and leave the emptied partition: once, and
-                # under another identity. The same one still there is a stop.
-                left = still_here(value, made, now) if here["type"] == "Apple_APFS" else None
-                left = left if left and left["uuid"] != here["uuid"] else None
+                # macOS can end well and leave the emptied partition, once. This
+                # look, right after, is the only one that can tell whose it is.
+                left = leftover(value, made, now) if here["type"] == "Apple_APFS" else None
                 only_these_changed(before, now, removed=[here["uuid"]], created=[left] if left else ())
+                if left:
+                    if self.mac.identity(left) != "empty":
+                        raise Unexplained(f"removing {here['uuid']} left {left}, which is not empty")
+                    self.record.left(made, left, "empty")
+                    value = self.record.load()
                 here, seen = left, self._ours(value, now)
             self.record.step(f"undo:{made['uuid']}", "done", removed=made["uuid"])
 
@@ -242,7 +249,10 @@ class Flow:
             inside = self.mac.inside(row["uuid"])
             if inside and [name for _, name in inside["volumes"]] == [label(value, part["name"])]:
                 return self._made(part, self._new(before, part))
-        raise Refused("The installer was stopped just as macOS made a partition, and nothing on the disk proves whose this one is: "
+        self._whose(row, "made")
+
+    def _whose(self, row, did):
+        raise Refused(f"The installer was stopped just as macOS {did} a partition, and nothing on the disk proves whose this one is: "
                       f"{self.mac.name_of(row['uuid'])}, {row['type']}, {row['size'] / GB:.1f} GB. It was left alone.",
                       "Make sure that it is not yours and holds nothing you need. When it is gone, run this line again.")
 

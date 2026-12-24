@@ -150,7 +150,7 @@ class Install(Base):
             for undone in (False, True):
                 again = 0
                 while True:
-                    mac = FakeMac(cut); flow = self.flow(mac)
+                    mac = FakeMac(cut); flow = self.flow(mac); ended = True
                     with self.assertRaises(PowerCut): flow.install("I", PLAN)
                     mac.cut = None; self.by_hand(mac, flow); mac.cut = mac.acts + again
                     with self.subTest(cut=cut, again=again, undone=undone):
@@ -168,7 +168,7 @@ class Install(Base):
         for cut in self.cuts():
             again = 0
             while True:
-                mac = FakeMac(cut); flow = self.flow(mac)
+                mac = FakeMac(cut); flow = self.flow(mac); ended = True
                 with self.assertRaises(PowerCut): flow.install("I", PLAN)
                 self.by_hand(mac, flow) if not setattr(mac, "cut", None) else None
                 mac.startup, mac.cut = "macOS", mac.acts + again
@@ -176,7 +176,7 @@ class Install(Base):
                     try: flow.undo(flow.going()); ended = True
                     except PowerCut: ended = False
                     mac.cut = None
-                    if not ended: (lambda f: f.undo(f.going()))(self.flow(mac, fresh=False))
+                    if not ended: self.by_hand(mac, flow); (lambda f: f.undo(f.going()))(self.flow(mac, fresh=False))
                     self.assertEqual(mac.table(), BEFORE); self.assertFalse(flow.record.exists())
                 if ended: break
                 again += 1
@@ -354,9 +354,9 @@ class NotOurs(Base):
             with self.assertRaises(PowerCut): flow.undo(flow.going())
             mac.cut = None
             if any(r["type"] == "Apple_KFS" for r in mac.rows): break
-        self.assertEqual([r["uuid"] for r in flow.going()], ["K-U1"])
-        with self.assertRaises(Unexplained): flow.undo([dict(uuid="U1")])
-        flow.undo(flow.going()); self.assertEqual(mac.table(), BEFORE)
+        # Nobody saw it become this one: it is left, and named to the person.
+        with self.assertRaisesRegex(Refused, "macOS removed a partition"): flow.going()
+        self.by_hand(mac, flow); flow.undo(flow.going()); self.assertEqual(mac.table(), BEFORE)
 
     def test_what_was_not_on_the_confirmed_list_stays(self):
         mac, flow = self.at("volume S"); self.assertEqual([r["uuid"] for r in flow.going()], ["U1"]); rows = mac.table()
@@ -369,7 +369,7 @@ class NotOurs(Base):
             mac = FakeMac(); flow = self.flow(mac); flow.install("I", PLAN); mac.startup, mac.leaves = "macOS", 1
             mac.cut = None if cut is None else mac.acts + cut
             try: flow.undo(flow.going())
-            except PowerCut: mac.cut = None; flow.undo(flow.going())
+            except PowerCut: mac.cut = None; self.by_hand(mac, flow); flow.undo(flow.going())
             self.assertEqual(mac.table(), BEFORE)
 
     def test_somebody_elses_partition_where_ours_was_is_left_alone(self):
