@@ -15,7 +15,7 @@ class Out(io.StringIO):
 def screen(tty=True, **env):
     out = Out(tty)
     with mock.patch.dict(os.environ):
-        os.environ.pop("NO_COLOR", None); os.environ.update(TERM="xterm-256color", **env); return Screen(out, every=0.01), out
+        os.environ.pop("NO_COLOR", None); os.environ.update({"TERM": "xterm-256color", **env}); return Screen(out, every=0.01), out
 
 def lines(out):
     """What stays on the screen: each line as its last return left it."""
@@ -86,7 +86,12 @@ class Rows(unittest.TestCase):
     def test_a_tool_that_cannot_start_or_be_read_leaves_nothing_behind(self):
         s, _ = screen(); held = len(os.listdir("/dev/fd"))
         with self.assertRaises(OSError): s.follow(["/no/such/tool"])
-        with mock.patch("lisa_screen.os.read", side_effect=OSError(errno.EBADF, "gone")), self.assertRaises(OSError): s.follow(["sleep", "30"])
+        read, began = os.read, time.monotonic()
+        def gone(fd, size):   # the terminal's end only, not the pipe Popen itself reads
+            if os.isatty(fd): raise OSError(errno.EBADF, "gone")
+            return read(fd, size)
+        with mock.patch("lisa_screen.os.read", gone), self.assertRaises(OSError) as e: s.follow(["sleep", "30"])
+        self.assertEqual(e.exception.errno, errno.EBADF); self.assertLess(time.monotonic() - began, 5)
         self.assertEqual(len(os.listdir("/dev/fd")), held)
 
     def test_a_slow_part_is_a_row_or_the_open_rows_words(self):

@@ -13,11 +13,19 @@ main() {
     sha256="@SHA256@"
     origin=https://releases.lisaos.dev/mac
 
-    stop() { printf '%s\nNo partitions were changed.\n' "$1" >&2; exit 1; }
+    stop() { printf '%s\n' "$1" >&2; exit 1; }
 
     moving=; [ ! -t 1 ] || [ "${TERM:-dumb}" = dumb ] || [ -n "${NO_COLOR:-}" ] || moving=yes
     job=
-    trap 'code=$?; [ -z "$job" ] || kill "$job" 2>/dev/null || :; [ -z "$moving" ] || printf "\\033[?25h"; exit $code' EXIT
+    # Every ending before the installer itself starts: it is this shell's until the exec below.
+    ended() {
+        code=$?
+        [ -z "$job" ] || kill "$job" 2>/dev/null || :
+        [ -z "$moving" ] || printf '\033[?25h'
+        [ "$code" = 0 ] || echo "No partitions were changed." >&2
+        exit "$code"
+    }
+    trap ended EXIT
     trap 'exit 130' HUP INT TERM
 
     # Lisa's own letters, lit from left to right. awk on a Mac may count bytes,

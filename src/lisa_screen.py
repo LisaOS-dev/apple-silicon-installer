@@ -4,7 +4,7 @@
 A step is one row: a mark that moves and a clock while it runs, a bar when its
 size is known, a tick when it ends. No step is silent. A log, a dumb terminal
 or NO_COLOR gets the same words, one line each and nothing that moves."""
-import contextlib, logging, os, pty, re, shutil, subprocess, sys, threading, time
+import contextlib, errno, logging, os, pty, re, shutil, subprocess, sys, threading, time
 
 SPIN = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 GREEN, RED, CYAN, DIM, BOLD = "38;5;78", "38;5;203", "38;5;117", "38;5;245", "1"
@@ -159,6 +159,15 @@ class Screen:
         with contextlib.redirect_stdout(Upstream(self)):
             yield
 
+    @staticmethod
+    def _read(terminal):
+        try:
+            return os.read(terminal, 4096)
+        except OSError as error:   # how Linux ends a terminal; macOS reads nothing
+            if error.errno != errno.EIO:
+                raise
+            return b""
+
     def follow(self, args):
         """Run one of macOS's tools with its own progress in the row. It
         draws a bar only for a terminal, so it gets one."""
@@ -166,24 +175,19 @@ class Screen:
         ours, theirs = pty.openpty()
         said, up = b"", Upstream(self)
         try:
-            tool = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=theirs, stderr=theirs)
-        finally:
-            os.close(theirs)
-        try:
-            while True:
-                try:
-                    some = os.read(ours, 4096)
-                except OSError:   # Linux ends a terminal so; macOS with nothing
-                    break
-                if not some:
-                    break
-                said += some
-                up.write(some.decode(errors="replace"))
-            code = tool.wait()
-        except BaseException:
-            tool.kill()   # as subprocess.run does
-            tool.wait()
-            raise
+            try:
+                tool = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=theirs, stderr=theirs)
+            finally:
+                os.close(theirs)
+            try:
+                while some := self._read(ours):
+                    said += some
+                    up.write(some.decode(errors="replace"))
+                code = tool.wait()
+            except BaseException:
+                tool.kill()   # as subprocess.run does
+                tool.wait()
+                raise
         finally:
             os.close(ours)
         logging.debug(f"process output: {said}")
