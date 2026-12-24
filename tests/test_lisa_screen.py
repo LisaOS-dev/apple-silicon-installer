@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 """A step that takes minutes shows that it is running (the owner at the first
 M1 iMac, 24 Dec 2026: "better ux, here feels like stuck")."""
-import io, os, pathlib, re, subprocess, sys, threading, time, types, unittest
+import errno, io, os, pathlib, re, subprocess, sys, threading, time, types, unittest
 from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "src"))
 import lisa_mac
@@ -14,7 +14,8 @@ class Out(io.StringIO):
 
 def screen(tty=True, **env):
     out = Out(tty)
-    with mock.patch.dict(os.environ, {"TERM": "xterm-256color", **env}): return Screen(out, every=0.01), out
+    with mock.patch.dict(os.environ):
+        os.environ.pop("NO_COLOR", None); os.environ.update(TERM="xterm-256color", **env); return Screen(out, every=0.01), out
 
 def lines(out):
     """What stays on the screen: each line as its last return left it."""
@@ -81,6 +82,12 @@ class Rows(unittest.TestCase):
         s.follow(["sh", "-c", "test -t 1 && echo Growing; sleep 0.05"]); self.assertIn("Growing", ANSI.sub("", out.getvalue()))
         with self.assertRaises(subprocess.CalledProcessError) as e: s.follow(["sh", "-c", "echo no room; exit 3"])
         self.assertEqual(e.exception.returncode, 3); self.assertIn(b"no room", e.exception.output); s.done()
+
+    def test_a_tool_that_cannot_start_or_be_read_leaves_nothing_behind(self):
+        s, _ = screen(); held = len(os.listdir("/dev/fd"))
+        with self.assertRaises(OSError): s.follow(["/no/such/tool"])
+        with mock.patch("lisa_screen.os.read", side_effect=OSError(errno.EBADF, "gone")), self.assertRaises(OSError): s.follow(["sleep", "30"])
+        self.assertEqual(len(os.listdir("/dev/fd")), held)
 
     def test_a_slow_part_is_a_row_or_the_open_rows_words(self):
         s, out = screen()

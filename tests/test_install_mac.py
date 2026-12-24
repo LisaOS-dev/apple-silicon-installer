@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 """The public line's own script, run with stand-ins for the Mac's tools."""
-import os, pathlib, pty, stat, subprocess, tempfile, unittest
+import os, pathlib, pty, signal, stat, subprocess, tempfile, unittest
 ROOT = pathlib.Path(__file__).parent.parent
 SCRIPT = (ROOT / "scripts/install-mac.sh").read_text()
 
@@ -33,7 +33,7 @@ class Line(unittest.TestCase):
         self.tool("tput", f"echo {columns}"); (self.d / "line.sh").write_text(text); (self.d / "log").write_text("")
         ours, theirs = pty.openpty()
         p = subprocess.Popen(["sh", str(self.d / "line.sh")], stdin=theirs, stdout=theirs, stderr=theirs, start_new_session=True,
-                             env=dict(os.environ, LOG=str(self.d / "log"), D=str(self.d), SUM=self.sum, TERM="xterm-256color", **env))
+                             env=dict({k: v for k, v in os.environ.items() if k != "NO_COLOR"}, LOG=str(self.d / "log"), D=str(self.d), SUM=self.sum, TERM="xterm-256color", **env))
         os.close(theirs); said = b""
         while True:
             try: some = os.read(ours, 4096)
@@ -57,6 +57,17 @@ class Line(unittest.TestCase):
         self.tool("curl", "sleep 0.5; exit 22"); code, said = self.in_a_terminal(); self.assertEqual(code, 1)
         self.assertGreater(sum(m in said for m in "⠋⠙⠹⠸⠼⠴"), 2); self.assertIn("✕\x1b[0m Downloading the Lisa installer", said)
         self.assertIn("could not be downloaded", said); self.assertIn("No partitions were changed.", said); self.assertEqual((self.d / "log").read_text(), "")
+
+    def test_every_ending_before_the_installer_says_the_disk_is_untouched(self):
+        self.tool("mktemp", 'echo "$D/not-there"'); code, said, log = self.line()
+        self.assertEqual((code == 0, log), (False, "")); self.assertEqual(said.count("No partitions were changed."), 1, said)
+        self.tool("mktemp", 'mkdir -p "$D/w"; echo "$D/w"')
+        for number, status in ((signal.SIGINT, 130), (signal.SIGTERM, 130)):
+            self.tool("curl", 'kill -%d $PPID; sleep 0.3' % number); code, said, log = self.line()
+            self.assertEqual((code, log), (status, "")); self.assertEqual(said.count("No partitions were changed."), 1, said)
+
+    def test_a_started_installer_keeps_its_own_ending(self):
+        self.tool("caffeinate", "exit 7"); code, said, _ = self.line(); self.assertEqual(code, 7); self.assertNotIn("No partitions", said)
 
     def refused(self, says, *words, **kw):
         code, said, log = self.line(*words, **kw)
