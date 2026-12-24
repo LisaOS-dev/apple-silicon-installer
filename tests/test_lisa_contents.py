@@ -73,6 +73,16 @@ class Startup(unittest.TestCase):
         self.assertEqual(self.log, [])
 
 
+    def test_upstreams_system_installer_takes_the_packages_sizes(self):
+        # 2026-12-24, the first whole install on a disk image: upstream reads "1GB", the package says 1073741824.
+        import importlib, lisa_contents
+        sys.modules.pop("osinstall"); real = importlib.import_module("osinstall")
+        made = [dict(name="EFI", type="EFI", size=1 << 30), dict(name="Root", type="Linux", size=25769803776, expand=True)]
+        self.contents.template = {"default_os_name": "Lisa", "partitions": made}
+        with unittest.mock.patch.object(lisa_contents, "osinstall", real):
+            self.assertEqual(self.contents.system().min_size, 26843545600)
+        self.assertEqual(self.contents.template["partitions"], made)
+
     def test_both_copies_and_the_reader_are_checked_after_the_password(self):
         from lisa_signed import NotSigned
         for check in (self.verify, self.verify_boot_object):
