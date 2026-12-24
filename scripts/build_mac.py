@@ -77,6 +77,8 @@ def framework(path):
     payload = subprocess.run(["7z", "x", "-so", str(path), "Python_Framework.pkg/Payload"], check=True, stdout=subprocess.PIPE).stdout
     for name, mode, body in cpio(gzip.decompress(payload)):
         name = os.path.normpath(name)
+        if name.rsplit("/", 1)[-1].startswith("._"):
+            continue   # attributes macOS kept beside a file; venv read one as a script and told the person
         if name != "." and not UNUSED.search(name):
             yield f"{FRAMEWORK}/{name}", mode, body
 
