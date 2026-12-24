@@ -2,9 +2,9 @@
 """The Mac itself: what it says and what is done to it
 (docs /system/install, M1 Macs). Every act finds its partition by its own
 identity at that moment; a name like disk0s4 is never kept."""
-import contextlib, functools, hashlib, json, os, plistlib, re, subprocess, time, uuid as uuids
+import functools, hashlib, json, os, plistlib, re, subprocess, time, uuid as uuids
 
-import lisa_apple
+import lisa_apple, lisa_screen
 from lisa_preflight import KEPT_FREE, Refused, Space
 from lisa_record import EMPTIED, Unexplained
 
@@ -74,9 +74,7 @@ class RealMac:
     def __init__(self, dutil, disk, end=None, contents=None, kept=(), say=print):
         self.dutil, self.name, self.contents, self.kept, self.say = dutil, disk, contents, kept, say
         self._seen = None
-        self.wait = lambda text: contextlib.nullcontext()  # shows a slow step to the person
-        self.rest = lambda: None                           # ends the open row
-        self.over = contextlib.nullcontext                 # keeps Asahi's own words inside it
+        self.screen = lisa_screen.Quiet()   # the program puts the person's own here
 
     # -- what it says -----------------------------------------------------
 
@@ -181,7 +179,7 @@ class RealMac:
 
     def healthy(self, uuid):
         name = self.part(uuid).name
-        with self.wait("Checking macOS's disk. This takes a few minutes."):
+        with self.screen.wait("Checking macOS's disk. This takes a few minutes."):
             return run("diskutil", "verifyVolume", name).returncode == 0
 
     def check_health(self, uuid):
@@ -195,7 +193,7 @@ class RealMac:
             raise Refused("The free space changed since you confirmed.", "Run this line again.")
 
     def check_kept(self):
-        with self.wait("Checking the downloads once more"):
+        with self.screen.wait("Checking the downloads once more"):
             for check in self.kept:
                 check()
 
@@ -253,12 +251,11 @@ class RealMac:
     def write(self, created, record, seen):
         for row in created:
             self.judged(row, seen[row["uuid"]])
-        with self.over():
+        with self.screen.over():
             self.contents.write(self, created, record, seen)
 
     @act
     def choose_start(self, created, seen):
-        self.rest()   # macOS asks for the password here
         self.contents.choose_start(self, created, seen)
 
     def macos_is_startup(self):

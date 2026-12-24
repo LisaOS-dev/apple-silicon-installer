@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 """What goes into the partitions, by upstream's own installers for the stub
 and the system, fed from files already kept and checked on this disk."""
-import copy, json, os, shutil, subprocess, unicodedata, zipfile
+import copy, json, logging, os, shutil, subprocess, unicodedata, zipfile
 
 import asahi_firmware.core
 import lisa_last_step, lisa_stage, main, osinstall, stub
@@ -45,11 +45,14 @@ class Contents(main.InstallerMain):
                 self.osins.efi_part = info
             if part.get("format") == "fat":
                 self._fat(part, info, self.volume_id(part, record["install"]))
+        mac.screen.start("Collecting this Mac's firmware")
         firmware = asahi_firmware.core.FWPackage(self._empty("vendorfw"))
         self.ins.collect_firmware(firmware)
         firmware.close()
         self.osins.firmware_package = firmware
+        mac.screen.start("Copying Lisa")
         self.osins.install(self.ins)
+        mac.screen.start("Finishing the copy")
         for target in self.osins.idata_targets:
             self.ins.collect_installer_data(target)
         efi, = [row for row in created if row["type"] == "EFI"]
@@ -109,8 +112,9 @@ class Contents(main.InstallerMain):
 
     def choose_start(self, mac, created, seen):
         self.ins = self.ins or stub.StubInstaller(self.sysinfo, self.dutil, self.osinfo)
+        self.screen = mac.screen
         def check_start():
-            with mac.wait("Checking what was copied"):
+            with mac.screen.over():
                 self._startup(mac, created[0], seen)
                 self.ins.get_paths()
                 efi, = [row for row in created if row["type"] == "EFI"]
@@ -119,11 +123,38 @@ class Contents(main.InstallerMain):
                 lisa_stage.verify_boot_object(self.ins.boot_obj_path, efi["uuid"])
 
         self.before_bless = check_start
+        self.screen.start("Checking what was copied")
         self.before_bless()
         self.ins.prepare_for_bless()
         self.bless()
         self.ins.prepare_for_step2()
 
-    def last_step(self):
+    def bless(self):
+        """Upstream's, in a person's words. macOS lets only an owner of the
+        disk choose what the Mac starts."""
+        choose = ["bless", "--setBoot", "--device", "/dev/" + self.ins.osi.sys_volume, "--user", self.sysinfo.login_user]
+        self.screen.say("One more password: macOS lets only you choose what this Mac starts.")
+        while True:
+            password = self.screen.password(f"macOS password for {self.sysinfo.login_user}")
+            self.screen.start("Making Lisa what this Mac starts")
+            self.before_bless()
+            try:
+                subprocess.run(choose + ["--stdinpass"], input=password.encode(), check=True,
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                return self.screen.done()
+            except subprocess.CalledProcessError as error:
+                logging.error("%s: %s", error.cmd, error.output)
+            if password.strip() == password:
+                self.screen.error("That did not work. The password may have been mistyped.")
+                continue
+            # Apple's bug: a space at either end is lost on the way in.
+            self.screen.error("macOS did not take it, perhaps for the space at its end. It asks for it itself now.")
+            self.before_bless()
+            try:
+                return subprocess.run(choose, check=True)
+            except subprocess.CalledProcessError as error:
+                logging.error("%s: %s", error.cmd, error.output)
+
+    def last_step(self, screen):
         """The hold of the power button, which only the person can do."""
-        lisa_last_step.say(NAME, self.input, lambda: subprocess.run(["shutdown", "-h", "now"], check=True))
+        lisa_last_step.say(screen, NAME, self.input, lambda: subprocess.run(["shutdown", "-h", "now"], check=True))

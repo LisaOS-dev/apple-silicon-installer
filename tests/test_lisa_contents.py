@@ -65,7 +65,7 @@ class Startup(unittest.TestCase):
         self.mac.choose_start([self.STUB, self.EFI], self.seen)
         self.assertEqual(asked, ["macOS password for me"] * 2); text = " ".join(said)
         self.assertIn("may have been mistyped", text); self.assertIn("what this Mac starts", text)
-        for words in ("credentials", "bless", "boot volume", "OS "): self.assertNotIn(words, text)
+        for words in ("credentials", "bless", "boot volume", "new OS"): self.assertNotIn(words, text)
 
     def test_another_container_is_not_started(self):
         self.mac.choose_start([self.STUB, self.EFI], self.seen); self.assertEqual(self.log[-2:], ["bless", "prepare_for_step2"])

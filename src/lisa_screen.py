@@ -4,12 +4,14 @@
 A step is one row: a mark that moves and a clock while it runs, a bar when its
 size is known, a tick when it ends. No step is silent. A log, a dumb terminal
 or NO_COLOR gets the same words, one line each and nothing that moves."""
-import contextlib, errno, logging, os, pty, re, shutil, subprocess, sys, threading, time
+import contextlib, errno, getpass, logging, os, pty, re, shutil, subprocess, sys, threading, time
 
 SPIN = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 GREEN, RED, CYAN, DIM, BOLD = "38;5;78", "38;5;203", "38;5;117", "38;5;245", "1"
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 PART = re.compile(r"(?:\[.*\]\s*)?(\d+(?:\.\d+)?)%(?!\.\.)")   # Asahi's, or the end of diskutil's own bar
+MACOS, LISA = "38;5;75", "38;5;219"
+APPLES = {"Apple_APFS_ISC": "Apple's startup files", "Apple_APFS_Recovery": "Apple's Recovery"}
 GB = 10 ** 9
 
 
@@ -22,6 +24,13 @@ def bar(share, width):
     halves = int(max(0, min(1, share)) * width * 2)
     full, half = divmod(halves, 2)
     return "━" * full + "╸" * half, "─" * (width - full - half)
+
+
+def plain(words):
+    """The tools' own words are for the log; these few say more than a clock."""
+    if words.startswith(("Checking", "Verifying")):
+        return "checking macOS's disk"
+    return "moving macOS's files together" if words.startswith("Shrinking") else ""
 
 
 class Upstream:
@@ -41,13 +50,23 @@ class Upstream:
         if part := PART.match(words):
             self.screen.part(float(part[1]) / 100)
         elif whole and words and not words.startswith("["):
-            self.screen.detail(words.rstrip("."))
+            self.screen.detail(plain(words))
 
     def flush(self):
         pass
 
     def isatty(self):
         return False
+
+
+class Quiet:
+    """Where no person looks: the same calls, and nothing said."""
+    def start(self, text): pass
+    say = error = start
+    def done(self): pass
+    def wait(self, text): return contextlib.nullcontext()
+    def over(self): return contextlib.nullcontext()
+    def password(self, question): return getpass.getpass(question + ": ")
 
 
 class Screen:
@@ -193,6 +212,36 @@ class Screen:
         logging.debug(f"process output: {said}")
         if code:
             raise subprocess.CalledProcessError(code, args, said)
+
+    # -- pages --------------------------------------------------------------
+
+    def disk(self, now, later, names):
+        """The disk before and after: a picture, then every partition."""
+        self.done()
+        after = {row["uuid"]: row for row in later if row["uuid"]}
+        lisa = sum(row["size"] for row in later if not row["uuid"])
+        width, whole = 48, sum(row["size"] for row in now)
+        mine = min(width - 1, max(1, round(lisa / whole * width))) if lisa else 0
+        if self.moving:
+            self._put(f"\n  Now    {self._ink(MACOS, '█' * width)}\n  After  {self._ink(MACOS, '█' * (width - mine))}{self._ink(LISA, '█' * mine)}\n"
+                      f"         {self._ink(MACOS, '■')} macOS   {self._ink(LISA, '■')} Lisa\n")
+        lines = [f"{'':<24}{'now':>12}{'after':>12}"]
+        for row in now + [row for row in later if not row["uuid"]]:
+            name = names.get(row["uuid"]) or row.get("name") or APPLES.get(row["type"], row["type"])
+            sizes = (row["size"], after[row["uuid"]]["size"]) if row["uuid"] else (None, row["size"])
+            lines.append(f"{name:<24}" + "".join(f"{'-' if size is None else f'{size / GB:.1f} GB':>12}" for size in sizes))
+        logging.info("MSG: " + "; ".join(lines))
+        self._put("\n" + "".join(f"  {line}\n" for line in lines))
+
+    def password(self, question):
+        self.done()
+        return getpass.getpass(f"\n{self._ink('1;37', '»')} {self._ink('1;36', question)}: ")
+
+    def page(self, text):
+        """Words that stand alone in the window; *these* are bold."""
+        self.done()
+        text = re.sub(r"\*(.+?)\*", lambda m: self._ink(BOLD, m[1]), text)
+        self._put(("\x1b[2J\x1b[H" if self.moving else "") + text)
 
     # -- the terminal -----------------------------------------------------
 

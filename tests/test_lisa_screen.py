@@ -97,7 +97,7 @@ class Rows(unittest.TestCase):
 
     def test_a_tool_is_followed_and_its_failure_kept(self):
         s, out = screen(); s.start("Making room beside macOS")
-        s.follow(["sh", "-c", "test -t 1 && echo Growing; sleep 0.05"]); self.assertIn("Growing", ANSI.sub("", out.getvalue()))
+        s.follow(["sh", "-c", "test -t 1 && echo Shrinking; sleep 0.05"]); self.assertIn("moving macOS's files", ANSI.sub("", out.getvalue()))
         with self.assertRaises(subprocess.CalledProcessError) as e: s.follow(["sh", "-c", "echo no room; exit 3"])
         self.assertEqual(e.exception.returncode, 3); self.assertIn(b"no room", e.exception.output); s.done()
 
@@ -129,7 +129,7 @@ class Slow(unittest.TestCase):
         said = []
         mac = lisa_mac.RealMac.__new__(lisa_mac.RealMac); mac.kept = [lambda: said.append("read")]
         mac.part = lambda uuid: types.SimpleNamespace(name="disk0s2")
-        mac.screen.wait = lambda text: said.append(text) or mock.MagicMock()
+        mac.screen = types.SimpleNamespace(wait=lambda text: said.append(text) or mock.MagicMock())
         with mock.patch.object(lisa_mac, "run", return_value=types.SimpleNamespace(returncode=0)): self.assertTrue(mac.healthy("U"))
         self.assertIn("Checking macOS's disk", said[0]); self.assertIn("a few minutes", said[0])
         mac.check_kept(); self.assertEqual(said[1:], ["Checking the downloads once more", "read"])

@@ -45,10 +45,6 @@ def parts(template, given):
     return rows
 
 
-def shown(table, names):
-    return [f"  {names.get(r['uuid'], r.get('name', r['type'])):<28}{r['size'] / GB:9.1f} GB" for r in table]
-
-
 def after(table, plan):
     """The table as the person will find it."""
     rows = []
@@ -83,7 +79,7 @@ class Program:
             raise Refused("The installer cannot tell which macOS is running.", "Restart into macOS and run this line again.")
         self.container, self.cur_os = here[0][0].uuid, here[0][1]
         self.mac = lisa_mac.RealMac(self.dutil, name)
-        self.mac.wait, self.mac.over, self.mac.rest = self.person.wait, self.person.over, self.person.done
+        self.mac.screen = self.person
         self.dutil.follow = self.person.follow
         self.names = {self.container: "macOS"}
 
@@ -175,7 +171,7 @@ class Program:
                 if self.person.yes("Set this Mac to start Lisa again?"):
                     self.files(value["plan"]["package"], value["plan"]["base"])
                     flow.start_again()
-                    self.mac.contents.last_step()
+                    self.mac.contents.last_step(self.person)
                 return
             self.person.say("An install on this Mac stopped before its end.")
             going = flow.going()
@@ -200,10 +196,7 @@ class Program:
         template = self.files(word, self.base)
         plan = dict(container=self.container, size=size, parts=parts(template, space.size - size),
                     seen=self.mac.table(), package=word, base=self.base)
-        self.person.say("Now:")
-        self.person.show(shown(plan["seen"], self.names))
-        self.person.say("After:")
-        self.person.show(shown(after(plan["seen"], plan), self.names))
+        self.person.disk(plan["seen"], after(plan["seen"], plan), self.names)
         if not self.person.yes("macOS and your files stay. Change the disk this way?"):
             self.forget()
             raise Refused("You chose not to change the disk.", "The downloads were removed.")
@@ -212,7 +205,7 @@ class Program:
 
     def finish(self):
         self.forget()
-        self.mac.contents.last_step()
+        self.mac.contents.last_step(self.person)
 
     def undo(self):
         if not self.record.exists():

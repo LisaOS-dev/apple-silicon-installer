@@ -103,7 +103,7 @@ class Flow:
             seen = self._ours(value, self.mac.table())
             will = self.mac.expected(value["created"], value["install"])
             self.record.step("write", "started", marks={u: [*value["marks"][u], m] for u, m in will.items()})
-            self.say("Copying Lisa")
+            self.say("Preparing this Mac to start Lisa")
             self.mac.write(value["created"], value, seen)
             self.record.step("write", "done", marks={u: [m] for u, m in will.items()})
         if not self._done("start"):
