@@ -6,12 +6,12 @@
   undo        give the space back to macOS
   test        install the test release signed for this one model
 """
-import json, logging, os, shutil, signal, subprocess, sys, time, uuid, zipfile
+import json, logging, os, shutil, signal, subprocess, sys, termios, time, uuid, zipfile
 
 os.environ["DISTRO"] = "Lisa"
 os.environ["DISTRO_DOCS"] = "https://docs.lisaos.dev/system/install"
 
-import lisa_apple, lisa_release, lisa_stage
+import lisa_apple, lisa_release, lisa_stage, lisa_wait
 from lisa_flow import Flow
 from lisa_preflight import ENDING, GB, Refused, attended, known, local, package, shrink
 from lisa_record import DIRECTORY, Record, Unexplained
@@ -83,6 +83,7 @@ class Program:
             raise Refused("The installer cannot tell which macOS is running.", "Restart into macOS and run this line again.")
         self.container, self.cur_os = here[0][0].uuid, here[0][1]
         self.mac = lisa_mac.RealMac(self.dutil, name)
+        self.mac.wait = self.person.wait
         self.names = {self.container: "macOS"}
 
     def facts(self):
@@ -306,15 +307,26 @@ class Terminal:
             self.last = time.time()
             print(f"\r  {done / total * 100:5.1f}%", end="\n" if done == total else "", flush=True)
 
+    @staticmethod
+    def wait(text):
+        return lisa_wait.Wait(text)
+
+    def ask(self, question):
+        """The answer typed after the question: a key pressed in a quiet
+        minute before it is not one."""
+        if sys.stdin.isatty():
+            termios.tcflush(sys.stdin, termios.TCIFLUSH)
+        return self.u.input_prompt(question)
+
     def yes(self, question):
-        return self.u.input_prompt(question + " (yes/no) ").strip().lower() in ("y", "yes")
+        return self.ask(question + " (yes/no) ").strip().lower() in ("y", "yes")
 
     def size(self, least, most):
         low, high = -(-least // GB), most // GB
         if low > high:  # room for Lisa and no whole gigabyte to choose
             return least
         while True:
-            said = self.u.input_prompt(f"How many GB for Lisa, {low} to {high}? [{high}] ").strip() or str(high)
+            said = self.ask(f"How many GB for Lisa, {low} to {high}? [{high}] ").strip() or str(high)
             if said.isdigit() and low <= int(said) <= high:
                 return int(said) * GB
             self.say(f"Type a whole number from {low} to {high}.")

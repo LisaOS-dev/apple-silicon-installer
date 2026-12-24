@@ -2,7 +2,7 @@
 """The Mac itself: what it says and what is done to it
 (docs /system/install, M1 Macs). Every act finds its partition by its own
 identity at that moment; a name like disk0s4 is never kept."""
-import functools, hashlib, json, os, plistlib, re, subprocess, time, uuid as uuids
+import contextlib, functools, hashlib, json, os, plistlib, re, subprocess, time, uuid as uuids
 
 import lisa_apple
 from lisa_preflight import KEPT_FREE, Refused, Space
@@ -74,6 +74,7 @@ class RealMac:
     def __init__(self, dutil, disk, end=None, contents=None, kept=(), say=print):
         self.dutil, self.name, self.contents, self.kept, self.say = dutil, disk, contents, kept, say
         self._seen = None
+        self.wait = lambda text: contextlib.nullcontext()  # shows a slow step to the person
 
     # -- what it says -----------------------------------------------------
 
@@ -177,7 +178,9 @@ class RealMac:
     # -- the last looks ---------------------------------------------------
 
     def healthy(self, uuid):
-        return run("diskutil", "verifyVolume", self.part(uuid).name).returncode == 0
+        name = self.part(uuid).name
+        with self.wait("Checking macOS's disk. This takes a few minutes."):
+            return run("diskutil", "verifyVolume", name).returncode == 0
 
     def check_health(self, uuid):
         if not self.healthy(uuid):
@@ -190,14 +193,17 @@ class RealMac:
             raise Refused("The free space changed since you confirmed.", "Run this line again.")
 
     def check_kept(self):
-        for check in self.kept:
-            check()
+        with self.wait("Checking the downloads once more"):
+            for check in self.kept:
+                check()
 
     # -- the acts ---------------------------------------------------------
 
     @act
     def shrink(self, uuid, size):
-        self.dutil.resizeContainer(self.part(uuid).name, size)
+        name = self.part(uuid).name
+        with self.wait("macOS is changing its size. This takes a few minutes."):
+            self.dutil.resizeContainer(name, size)
 
     grow = shrink
 
