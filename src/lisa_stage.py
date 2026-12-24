@@ -9,7 +9,7 @@ import struct
 from lisa_signed import NotSigned
 
 # stage1/build.sh on 809541515659, and Assembly tools/m1_start.py's bare STAGE.
-READER_SHA256 = "f87c630e796d79e54ded8577e945a4bebe59fb57a546e16a004172afdbb02b62"
+READER_SHA256 = "99d5c7160848025bf8871bcd294f5e0708524a887f0cb0bf3c573bae65e13d61"
 STAGE_SHA256 = "0d612166d6794733ed25b17e758a33faf33fac7de954e4f9e5c21e00a7276114"
 READER = Path("boot/m1n1.bin")  # the exact path osinstall uses
 PRIMARY = "m1n1/boot.bin"

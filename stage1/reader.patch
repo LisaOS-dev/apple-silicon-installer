@@ -184,3 +184,86 @@ index 22b7315..af80079 100644
  }
 
  #[no_mangle]
+diff --git a/src/main.c b/src/main.c
+index 93867de..3ea842c 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -71,72 +71,14 @@ void get_device_info(void)
+
+ void run_actions(void)
+ {
+-    bool usb_up = false;
+-
+-#ifndef BRINGUP
+-#ifdef EARLY_PROXY_TIMEOUT
+-    int node = adt_path_offset(adt, "/chosen/asmb");
+-    u64 lp_sip0 = 0;
+-
+-    if (node >= 0) {
+-        ADT_GETPROP(adt, node, "lp-sip0", &lp_sip0);
+-        printf("Boot policy: sip0 = %ld\n", lp_sip0);
+-    }
+-
+-    if (!cur_boot_args.video.display && lp_sip0 == 127) {
+-        printf("Bringing up USB for early debug...\n");
+-
+-        usb_init();
+-        usb_iodev_init();
+-
+-        usb_up = true;
+-
+-        printf("Waiting for proxy connection... ");
+-        for (int i = 0; i < EARLY_PROXY_TIMEOUT * 100; i++) {
+-            for (int j = 0; j < USB_IODEV_COUNT; j++) {
+-                iodev_id_t iodev = IODEV_USB0 + j;
+-
+-                if (!(iodev_get_usage(iodev) & USAGE_UARTPROXY))
+-                    continue;
+-
+-                usb_iodev_vuart_setup(iodev);
+-                iodev_handle_events(iodev);
+-                if (iodev_can_write(iodev) || iodev_can_write(IODEV_USB_VUART)) {
+-                    printf(" Connected!\n");
+-                    uartproxy_run(NULL);
+-                    return;
+-                }
+-            }
+-
+-            mdelay(10);
+-            if (i % 100 == 99)
+-                printf(".");
+-        }
+-        printf(" Timed out\n");
+-    }
+-#endif
+-#endif
+-
+-    printf("Checking for payloads...\n");
+-
+-    if (payload_run() == 0) {
+-        printf("Valid payload found\n");
++    if (payload_run() == 0)
+         return;
+-    }
+-    fb_set_active(true);
+-
+-    printf("No valid payload found\n");
+
+-#ifndef BRINGUP
+-    if (!usb_up) {
+-        usb_init();
+-        usb_iodev_init();
+-    }
+-#endif
+-
+-    printf("Running proxy...\n");
+-
+-    uartproxy_run(NULL);
++    fb_set_active(true);
++    printf("Lisa cannot start. Turn off this Mac. Then hold the power button\n");
++    printf("until startup options appear and choose macOS.\n");
++    while (true)
++        __asm__ volatile("wfe");
+ }
+
+ void m1n1_main(void)
