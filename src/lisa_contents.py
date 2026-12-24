@@ -36,7 +36,7 @@ class Contents(main.InstallerMain):
         self._startup(mac, created[0], seen)
         self.ins.install_files(self.cur_os)
 
-        self.osins = osinstall.OSInstaller(self.dutil, None, dict(self.template, package=self.package))
+        self.osins = self.system()
         self.osins.pkg = zipfile.ZipFile(self.package)  # kept and checked; load_package only knows its own folder
         # The startup files took minutes: each partition is looked at once more.
         self.osins.part_info = [mac.judged(row, seen[row["uuid"]]) for row in created[1:]]
@@ -59,6 +59,11 @@ class Contents(main.InstallerMain):
         lisa_stage.install(self.dutil.mount(self.osins.efi_part.name), self.stage)
         self._copy_of_the_record(record)
         os.sync()
+
+    def system(self):
+        """Upstream's installer for the system. It reads a size as text."""
+        parts = [dict(part, size=f"{part['size']}B") for part in self.template["partitions"]]
+        return osinstall.OSInstaller(self.dutil, None, dict(self.template, package=self.package, partitions=parts))
 
     @staticmethod
     def _empty(folder):
